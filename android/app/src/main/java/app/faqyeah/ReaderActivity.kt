@@ -225,7 +225,7 @@ class ReaderActivity : Activity() {
         @JavascriptInterface fun usage() { ui.post { runCatching { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.onFailure { send("toast", "This device has no page for that permission.") } } }
         @JavascriptInterface fun ai(kind: String, key: String, model: String, base: String) {
             prefs.edit().putString("aiKind", kind.ifEmpty { "gemini" }).putString("aiModel", model).putString("aiBase", base).apply { if (kind.isEmpty()) remove("aiKey") else if (key.isNotEmpty() || base.isNotEmpty() && base != prefs.getString("aiBase", "")) putString("aiKey", key) }.apply()
-            ui.post { send("info", info()) }
+            ui.post { send("info", this@ReaderActivity.info()) }
         }
         @JavascriptInterface fun ask(id: Int, system: String, user: String) = work.execute {
             val o = JSONObject().put("id", id)

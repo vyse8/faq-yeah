@@ -1,41 +1,116 @@
-# FAQ Yeah
+<p align="center"><img src="docs/banner.png" alt="FAQ Yeah: game guides beside your game" width="100%"></p>
 
-Game guides beside your game. Free, with no account, no ads and no tracking. Built for dual-screen Android handhelds such as the AYN Thor, and at home on foldables and phones.
+<p align="center">
+  <a href="https://github.com/vyse8/faq-yeah/releases"><img src="https://img.shields.io/github/v/release/vyse8/faq-yeah?include_prereleases&label=download&color=3a6cf4&style=for-the-badge" alt="Download"></a>
+  <a href="https://github.com/vyse8/faq-yeah/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/vyse8/faq-yeah/build.yml?branch=main&label=tests&style=for-the-badge" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3a6cf4?style=for-the-badge" alt="GPL-3.0"></a>
+</p>
 
-**Get it:** the latest preview APK is on the [Releases page](https://github.com/vyse8/faq-yeah/releases). Android 8 or later, with Android System WebView 86 or newer.
+**Stop alt-tabbing to a wall of text.** FAQ Yeah puts the walkthrough on your second screen, keeps your place, and turns the page when the game does. It's free, with no account, ads or tracking. Every feature is included.
 
-## What it does
+Built for the AYN Thor and other dual-screen Android handhelds. Great on foldables. Works on any Android phone or tablet.
 
-- **Reads TXT, HTML, PDF, CBZ and image guides offline.** Prose reflows to fit. ASCII maps and tables are found and kept whole.
-- **Step view.** One instruction at a time in large type, with a Done button.
-- **Two screens.** Opens on the smaller screen and leaves the controller with the game. Tap **Pad** to hand the buttons to the guide and back.
-- **Foldables.** The map for your current section stays open beside or above the text. Folding shut keeps your place.
-- **Follows your game.** Switches to the right guide when RetroArch loads a game, and jumps to your area using RetroAchievements location text. Both are optional.
-- **Maps in one place**, with pins you can drop.
-- **Fewer regrets.** Steps you can miss for good are flagged, and names of sections ahead stay hidden.
-- **Saves guides as you browse.** Open a guide in the built-in browser and tap Save. You can also share files or links to the app.
-- **Backup** of your whole library in one file.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/home.png" alt="Home screen showing the game being played and a library of covers"></td>
+    <td width="50%"><img src="docs/read.png" alt="A guide with two steps ticked off"></td>
+  </tr>
+  <tr>
+    <td><b>It knows what you're playing.</b> Start a game and its guide opens by itself.</td>
+    <td><b>Tick off steps as you go.</b> Maps and tables stay intact, and your place is always kept.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/step.png" alt="One instruction in large type with a Done button"></td>
+    <td><img src="docs/ask.png" alt="A question answered from the guide, with a link to the source step"></td>
+  </tr>
+  <tr>
+    <td><b>One step at a time.</b> Big type you can read at a glance, and one button.</td>
+    <td><b>Ask instead of scrolling.</b> Answers come from your guide and link to the exact step.</td>
+  </tr>
+</table>
 
-## Connecting your game
+## Get it
 
-- **RetroArch:** Settings, Network, turn on Network Commands.
-- **RetroAchievements:** in the app, open Look, then enter your username and web API key. The key stays on your device and is sent only to RetroAchievements.
+1. On your device, open [Releases](https://github.com/vyse8/faq-yeah/releases) and download the APK.
+2. Open it, and allow your browser to install apps if asked.
+3. Type what you're playing.
+
+Needs Android 8 or later with an up-to-date Android System WebView. FAQ Yeah is in preview, so save a backup now and then from Settings.
+
+## Why you'll like it
+
+**Guides in seconds**
+- Whole free guidebooks in one tap, including big ones for *Ocarina of Time*, *Chrono Trigger* and *Final Fantasy VI* and *VII*, courtesy of [Wikibooks](https://en.wikibooks.org).
+- Browse GameFAQs, StrategyWiki, Zelda Dungeon, Neoseeker, VGMaps or anywhere else inside the app, then tap **Save this guide**. Multi-page guides join up one tap at a time.
+- Opens TXT, HTML, PDF, CBZ, XLSX and pictures. Share files or links to it from any app.
+
+**Made for two screens**
+- Opens on the smaller screen and leaves your buttons with the game.
+- Tap **Pad** to steer the guide with the controller, and tap again to hand it back.
+- On a wide foldable, the map for your section sits beside the text.
+
+**Follows your game**
+- Works with RetroArch, any emulator started from ES-DE, RetroAchievements, and games installed as Android apps.
+- Jumps to your current area in games that report it to RetroAchievements.
+- A Goals tab shows achievements left to earn, flags missable ones, and finds each one in your guide.
+
+**Looks out for you**
+- Warns you about steps you can miss for good.
+- Hides the names of sections ahead, so the contents page never spoils anything.
+- Drops pins on maps, searches everything, and backs up your whole library to one file.
+
+**Yours to arrange**
+- Seven color themes, three typefaces, and any text size.
+- Translate a guide into your language, or ask it questions, with your own Gemini key or any OpenAI-compatible service. Entirely optional.
+
+<p align="center"><img src="docs/fold.png" alt="A guide on an unfolded foldable" width="70%"></p>
+
+## Connect your game
+
+Open **Settings** in the app. Each one takes about a minute.
+
+| You use | Do this |
+| --- | --- |
+| ES-DE | In ES-DE, press Start, open Other Settings, and turn on Custom Event Scripts and Debug Mode. In FAQ Yeah, choose your ES-DE folder. |
+| RetroArch | In RetroArch, open Settings, Network, and turn on Network Commands. |
+| RetroAchievements | Enter your username and web API key. |
+| Android games | Allow usage access when asked. |
+
+**Making a launcher or emulator?** Tell FAQ Yeah what's playing with one broadcast:
+
+```
+am broadcast -a app.faqyeah.PLAYING -p app.faqyeah --es game "Game name"
+```
+
+Preview builds use the package `app.faqyeah.preview`.
+
+## Your data stays yours
+
+Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, RetroAchievements, and the AI service you set up. Keys you enter are sent only to the service they belong to.
 
 ## Guides belong to their authors
 
-FAQ Yeah has no guide library and does not crawl sites. It saves a page you are looking at, for your own use, when you press Save. Please support the people and sites who write guides.
+FAQ Yeah doesn't host guides or crawl sites. It saves the page you're looking at, for your own use, when you ask. Automatic downloads come only from Wikibooks, whose text is free to share. If a guide helped you, visit its site and thank whoever wrote it.
 
-## Building
+## Join in
 
-The reader in `web/` is plain HTML, CSS and JavaScript with no build step. Open `web/index.html` through any local web server to work on it. The Android app in `android/` wraps the same files.
+Found a guide that reads badly, or have an idea? [Open an issue](https://github.com/vyse8/faq-yeah/issues). Tests on real hardware are especially welcome: say which device you have and what happened.
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+The reader in `web/` is plain HTML, CSS and JavaScript with no build step. The Android app in `android/` wraps it.
 
 ```
-node --test tests/*.test.js            # guide parser
+node --test tests/*.test.js                                      # guide parser
 pip install playwright && playwright install chromium
-python3 tests/ui.py                    # the reader in a real browser
-cd android && ./gradlew assemblePreview testDebugUnitTest
+python3 tests/ui.py                                              # the reader in a real browser
+cd android && ./gradlew assemblePreview testDebugUnitTest        # the app
+python3 tests/shots.py                                           # the pictures on this page
 ```
 
-`android/preview.keystore` is a public, throwaway key used only for preview builds.
+Every push also runs on Android 12, 13 and 15 emulators with a simulated second screen. `android/preview.keystore` is a public, throwaway key used only for preview builds. Bundled libraries and fonts are listed in `web/vendor/README.md`.
 
-Bundled libraries and fonts are listed in `web/vendor/README.md`.
+</details>
+
+Free software under the [GNU GPL 3.0](LICENSE). Screenshots show made-up games.

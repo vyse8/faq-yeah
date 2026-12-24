@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><link rel="stylesheet" href="../web/style.css"><style>
+body{height:640px;width:1280px;overflow:hidden;background:#0a0d18}canvas#bg{position:absolute;inset:0;width:1280px;height:720px;top:-40px;image-rendering:pixelated}
+.fade{position:absolute;inset:0;background:linear-gradient(90deg,#0a0d18f0 0 30%,#0a0d1866 60%,#0a0d1800)}
+.t{position:absolute;left:64px;top:150px;width:520px;color:#fff}.t h1{font-size:104px;letter-spacing:-2px}.t p{font-size:33px;line-height:1.25;margin-top:18px;font-weight:600}.t small{display:block;font-size:22px;color:#cfdcff;margin-top:22px}
+.d{position:absolute;right:52px;top:24px;width:520px}.top,.bot{background:#15171c;padding:14px;border:2px solid #333845}.top{border-radius:26px 26px 8px 8px}.top canvas{display:block;width:100%;aspect-ratio:16/9;image-rendering:pixelated;border-radius:6px}
+.bot{border-radius:8px 8px 30px 30px;margin-top:5px;display:flex;align-items:center;gap:14px;justify-content:center}.bot img{width:296px;display:block;border-radius:6px}
+.c{width:76px;height:200px;position:relative;flex:none}.c i{position:absolute;border-radius:50%;background:#2a2e38;border:2px solid #444a58}.s{width:58px;height:58px;left:8px}.b{width:22px;height:22px}</style>
+<canvas id="bg" width="256" height="144"></canvas><div class="fade"></div>
+<div class="t"><h1>FAQ Yeah</h1><p>Game guides beside your game.</p><small>Free, offline, and open source for Android dual-screen handhelds, foldables and phones.</small></div>
+<div class="d"><div class="top"><canvas id="g" width="256" height="144"></canvas></div><div class="bot"><div class="c"><i class="s" style="top:14px"></i><i class="b" style="left:27px;top:104px"></i><i class="b" style="left:27px;top:148px"></i><i class="b" style="left:5px;top:126px"></i><i class="b" style="left:49px;top:126px"></i></div><img src="../docs/read.png"><div class="c"><i class="b" style="left:27px;top:14px"></i><i class="b" style="left:27px;top:58px"></i><i class="b" style="left:5px;top:36px"></i><i class="b" style="left:49px;top:36px"></i><i class="s" style="top:112px"></i></div></div></div>
+<script src="../web/scene.js"></script><script>Scene.paint(document.getElementById('bg'),3,2);Scene.paint(document.getElementById('g'),0,2);const i=document.images[0];i.complete?window.ready=1:i.onload=()=>window.ready=1</script>

@@ -32,7 +32,11 @@ class LogicTest {
         assertNull(Logic.esde(start + head + "startup \"\" \"\" \"\" \"\"\n")); assertEquals("Some Game (USA)", Logic.esde(start.replace("\"Some Game\"", "\"\""))); assertNull(Logic.esde("nothing"))
     }
     @Test fun emulatorsAreNotGames() { assertTrue(Logic.isPlayer("com.retroarch.aarch64", "RetroArch")); assertTrue(Logic.isPlayer("org.dolphinemu.dolphinemu", "Dolphin Emulator")); assertTrue(Logic.isPlayer("org.es_de.frontend", "ES-DE")); assertFalse(Logic.isPlayer("com.chucklefish.stardewvalley", "Stardew Valley")) }
-    @Test fun bookTitles() { assertTrue(Logic.sameTitle("The Some Game II", "some game 2")); assertFalse(Logic.sameTitle("Some Game", "Some Game 2")); assertFalse(Logic.sameTitle("Some Game Tactics", "Some Game")) }
+    @Test fun bookTitles() {
+        val all = listOf("Some Game: The Long Subtitle", "Some Game", "Some Game II", "Other")
+        assertEquals("Some Game", Logic.bestTitles(all, "Some Game (USA).zip").first()); assertEquals(listOf("Some Game II"), Logic.bestTitles(all, "some game 2")); assertEquals(listOf("Some Game: The Long Subtitle"), Logic.bestTitles(all, "Long Subtitle"))
+        assertEquals(listOf("C 1", "C 2", "C 10"), listOf("C 10", "C 2", "C 1").sortedBy(Logic::natural))
+    }
     @Test fun goalsList() {
         val o = Logic.goals("""{"Title":"G","ImageBoxArt":"/Images/0123.png","Achievements":{"9":{"ID":9,"Title":"B","DisplayOrder":2,"BadgeName":"77","type":"missable"},"4":{"ID":4,"Title":"A","DisplayOrder":1,"type":null,"DateEarned":"2026-01-01 00:00:00"}}}""")
         assertEquals("0123", o.getString("box")); val l = o.getJSONArray("list"); assertEquals("A", l.getJSONObject(0).getString("t")); assertTrue(l.getJSONObject(0).getBoolean("got")); assertEquals("missable", l.getJSONObject(1).getString("type")); assertFalse(l.getJSONObject(1).getBoolean("got"))

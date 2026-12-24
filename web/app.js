@@ -581,5 +581,5 @@ draw();
 })();
 new ResizeObserver(() => { shape(); dock(); fit(); rail(); if (V) fitView(true); }).observe($('#deck'));
 if (document.fonts) document.fonts.ready.then(fit);
-return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, get playing() { return G().game; }, get view() { return view; }, go: visit, open };
+return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, get playing() { return G().game; }, covers(c) { Object.assign(S.covers, c); redraw(); save(); }, get view() { return view; }, go: visit, open };
 })();

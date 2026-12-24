@@ -13,20 +13,20 @@ class Library(private val host: String = "https://en.wikibooks.org") {
     data class Book(val title: String, val pages: List<String>)
     private fun api(q: String) = JSONObject(Net.text("$host/w/api.php?format=json&formatversion=2&$q"))
 
-    /** Books whose title is this game, with every page each one has. */
+    /** Books that fit what was typed, closest first, with every page each one has. */
     fun find(game: String): List<Book> {
-        val hits = api("action=query&list=search&srnamespace=0&srlimit=20&srsearch=" + Net.enc("intitle:\"${game.replace("\"", "")}\"")).optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
-        return (0 until hits.length()).map { hits.getJSONObject(it).getString("title").substringBefore('/') }.distinct().filter { Logic.sameTitle(it, game) }.take(3)
-            .map { Book(it, pages(it)) }.filter { it.pages.isNotEmpty() }
+        val words = Logic.titleWords(game).take(6); if (words.isEmpty()) return emptyList()
+        val hits = api("action=query&list=search&srnamespace=0&srlimit=50&srsearch=" + Net.enc(words.joinToString(" ") { "intitle:$it" })).optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
+        return Logic.bestTitles((0 until hits.length()).map { hits.getJSONObject(it).getString("title").substringBefore('/') }, game).take(4).map { Book(it, pages(it)) }.filter { it.pages.isNotEmpty() }
     }
     private fun pages(book: String): List<String> {
         val a = api("action=query&generator=allpages&gapnamespace=0&gapfilterredir=nonredirects&gaplimit=200&prop=info&gapprefix=" + Net.enc(book)).optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
         val sizes = (0 until a.length()).map { a.getJSONObject(it) }.associate { it.getString("title") to it.optInt("length") }.filterKeys { it == book || it.startsWith("$book/") }
         if (sizes.values.sum() < 5000) return emptyList()      // many titles are one-line pointers to another site, not guides
-        val all = sizes.keys.filter { (it == book || it.startsWith("$book/")) && !Regex("/(Print version|Cover|Authors|Contributors|All pages)$", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+        val all = sizes.keys.filter { (it == book || it.startsWith("$book/")) && !Regex("/(Print(able)? version|Cover|Authors|Contributors|All pages)$", RegexOption.IGNORE_CASE).containsMatchIn(it) }
         // The contents page lists chapters in reading order. Pages it does not mention keep their alphabetical place at the end.
         val order = if (book in all) runCatching { val l = api("action=parse&prop=links&redirects=1&page=" + Net.enc(book)).getJSONObject("parse").getJSONArray("links"); (0 until l.length()).map { l.getJSONObject(it).getString("title") } }.getOrDefault(emptyList()) else emptyList()
-        return all.sortedWith(compareBy({ if (it == book) -1 else order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it })).take(80)
+        return all.sortedWith(compareBy({ if (it == book) -1 else order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { Logic.natural(it) })).take(80)
     }
     /** One HTML document with a heading for each page, pictures included. */
     fun get(book: Book, step: (Int, Int) -> Unit): JSONObject {

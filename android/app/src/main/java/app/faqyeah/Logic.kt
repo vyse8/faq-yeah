@@ -62,12 +62,16 @@ object Logic {
     /** Emulators and launchers count as games to Android, but their own name says nothing about what is being played. */
     fun isPlayer(pkg: String, label: String) = PLAYERS.containsMatchIn(pkg) || PLAYERS.containsMatchIn(label)
 
-    /** The same game, allowing for case, punctuation, a leading "The" and roman numerals. Numbers must agree. */
-    fun sameTitle(a: String, b: String): Boolean {
-        val roman = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9")
-        fun key(s: String) = s.lowercase().replace(Regex("[(\\[][^)\\]]*[)\\]]|['\u2019]"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it !in setOf("the", "a", "an", "of", "and") }.map { roman[it] ?: it }.toSet()
-        val x = key(a); return x.isNotEmpty() && x == key(b)
+    private val ROMAN = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9")
+    /** The words that tell one game from another, without region tags, articles or punctuation. */
+    fun titleWords(s: String): List<String> = s.lowercase().replace(Regex("[(\\[][^)\\]]*[)\\]]|\\.[a-z0-9]{2,3}$"), "").replace(Regex("['\u2019]"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it !in setOf("the", "a", "an", "of", "and") }.distinct()
+    /** Titles holding every word asked for. An exact match comes first, then the ones with the fewest extra words. */
+    fun bestTitles(titles: List<String>, asked: String): List<String> {
+        fun key(s: String) = titleWords(s).map { ROMAN[it] ?: it }.toSet(); val want = key(asked)
+        return titles.distinct().map { it to key(it) }.filter { it.second.containsAll(want) }.sortedBy { it.second.size - want.size }.map { it.first }
     }
+    /** Pads numbers so that Chapter 2 sorts before Chapter 10. */
+    fun natural(s: String) = Regex("\\d+").replace(s) { it.value.padStart(6, '0') }
     fun imageType(b: ByteArray): String? {
         val h = String(b, 0, minOf(12, b.size), Charsets.ISO_8859_1)
         return when { h.startsWith("\u0089PNG") -> "png"; h.startsWith("\u00ff\u00d8\u00ff") -> "jpeg"; h.startsWith("GIF8") -> "gif"; h.startsWith("RIFF") && h.endsWith("WEBP") -> "webp"; else -> null }

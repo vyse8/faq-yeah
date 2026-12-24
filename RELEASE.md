@@ -1,5 +1,15 @@
-First preview of FAQ Yeah, a free game guide reader for dual-screen handhelds, foldables and phones. Needs Android 8 or later.
+**FAQ Yeah has a home now.** This version is a complete redesign, with a lot more underneath.
 
-Download `FAQ-Yeah-preview.apk`, open it, and allow your browser to install apps if asked.
+### New
+- **A real home screen.** Type what you're playing, pick up where you left off, and see your games as covers.
+- **Free guidebooks in one tap,** including *Ocarina of Time*, *Chrono Trigger* and *Final Fantasy VI* and *VII*, from Wikibooks.
+- **Knows what you're playing.** Adds ES-DE (which covers any emulator you start from it), Android games, and any launcher that wants to say so.
+- **Goals.** Your RetroAchievements list, with missable ones flagged and linked to your guide.
+- **Ask and translate.** Optional, with your own AI key.
+- **Quicker saving.** Add a guide's next page with one tap.
+- Spreadsheet guides, covers, seven color themes and three typefaces.
 
-This is an early build. It has been tested on emulators, not yet on a real AYN Thor or foldable. Make a backup from the Games tab before relying on it. Previews install separately from the finished app, so use a backup to move your library over later.
+### Install
+Download the APK below on your device and open it. It updates the last preview and keeps your guides.
+
+Still a preview: tested on emulators for Android 12, 13 and 15, with little testing on real handhelds so far. Save a backup from Settings, and please [report anything odd](https://github.com/vyse8/faq-yeah/issues).

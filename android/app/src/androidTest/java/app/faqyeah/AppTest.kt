@@ -109,7 +109,7 @@ class AppTest {
         until("guide opens with its picture") { js("!!document.querySelector('.pic img')&&document.querySelector('.pic img').src.startsWith('data:image/png')") == "true" }; assertEquals("Castle", section); shot("saved-page")
     }
 
-    @Test fun firstRunSaysWhatToDo() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("starts") { js("!!window.App&&!!App.view") == "true" }; js("App.go('games')"); until("home") { js("!!document.querySelector('#play')") == "true" }; shot("home") }
+    @Test fun firstRunSaysWhatToDo() { open(); js("App.go('games')"); until("home") { js("!!document.querySelector('#play')") == "true" }; shot("home") }
 
     @Test fun aLauncherCanSayWhatIsPlaying() {
         page("Launcher Quest", two); page("Something Else", two); open(); until("imports") { Inbox.list(app) == "[]" }
@@ -128,7 +128,7 @@ class AppTest {
         }.use { srv ->
             open(); main { ReaderActivity.current!!.library = Library("http://127.0.0.1:${srv.localPort}") }
             js("Native.lib('Book Quest')"); until("search answers") { asked.any { "generator=allpages" in it } }; Thread.sleep(1500); js("Native.libGet('Book Quest')")
-            until("the book opens") { js("App.playing") == "Book Quest" }; assertEquals("in reading order", "Arrival", js("(App.act('next'),document.querySelector('#where b').textContent)")); assertFalse(asked.any { "page=Book Quest/Print" in it || "page=Book Quest 2" in it })
+            until("the book opens") { js("App.playing") == "Book Quest" }; assertEquals("in reading order", "Arrival", js("(App.act('next'),document.querySelector('#where b').textContent)")); assertFalse(asked.any { "prop=text" in it && ("page=Book Quest/Print" in it || "page=Book Quest 2" in it) })
         }
     }
 
