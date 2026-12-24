@@ -1,0 +1,10 @@
+name: Matching samples
+on: { push: { branches: [guide-index] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/sample.py | gzip -9c | base64 -w 4000 | sed 's/^/G:/'
