@@ -161,7 +161,8 @@ class AppTest {
 
     @Test fun followsTheGameByItself() {
         assumeTrue("needs a second display", screens.size > 1); android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand("appops set ${app.packageName} PROJECT_MEDIA allow")).use { it.readBytes() }
-        fun png(vararg l: String) = java.io.ByteArrayOutputStream().also { pixelScreen(*l).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(); val menu = png("Attack   Magic   Item", "HP 120/300"); val place = png("Sunken Vault")
+        fun png(vararg l: String) = java.io.ByteArrayOutputStream().also { pixelScreen(*l).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val menu = png("Attack   Magic   Item", "HP 120/300"); val place = png("Sunken Vault")
         serve { path, _ -> if ("menu" in path) "image/png" to menu else if ("place" in path) "image/png" to place else "text/html" to "<body style='margin:0;background:#000'><img src='/menu.png' style='width:100%'></body>".toByteArray() }.use { srv ->
             page("Follow Quest", two); open(); until("import") { js("App.playing") == "Follow Quest" && Inbox.list(app) == "[]" }
             val mon = ins.addMonitor(BrowserActivity::class.java.name, null, false); app.startActivity(Intent(app, BrowserActivity::class.java).putExtra("url", "http://127.0.0.1:${srv.localPort}/").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(0).toBundle())
