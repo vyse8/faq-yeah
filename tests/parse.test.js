@@ -81,6 +81,10 @@ test('covers: right game, right console, never the wrong number', async () => {
   assert.match(b('Chrono Trigger'), /Super Nintendo.*Chrono Trigger \(USA\)/); assert.match(b('The Legend of Zelda: Ocarina of Time'), /Nintendo 64\/Legend of Zelda, The - Ocarina of Time \(USA\)$/);
   assert.match(b('Final Fantasy 7'), /Final Fantasy VII \(USA\)/); assert.match(b('Pokémon Emerald'), /Emerald/); assert.match(b('Metal Gear Solid', 'Game Boy Color'), /Game Boy Color/);
   assert.match(b('Metroid Prime 2'), /Metroid Prime 2/); assert.match(b('Some Brand New Game'), /^wiki\//);
+  const U = require('../web/guides.js'); await U.load(fs.readFileSync(path.join(__dirname, '../web/guides.txt'), 'utf8')); const u = (n, on) => U.find(n, on);
+  assert.deepEqual(u('Xenogears'), { name: 'Xenogears', gf: [{ url: 'https://gamefaqs.gamespot.com/-/199365-', on: 'PlayStation' }], sw: 'Xenogears', ign: '' });
+  assert.equal(u('Chrono Trigger').gf[0].on, 'SNES'); assert.equal(u('Chrono Trigger', 'Nintendo DS').gf[0].on, 'Nintendo DS'); assert.equal(u('Metroid Prime 2 - Echoes (USA)').gf[0].on, 'GameCube');
+  assert.match(u('Zelda Ocarina of Time').name, /Ocarina of Time$/); assert.match(u('Pokémon Emerald Version').name, /Emerald/); assert.equal(u('Final Fantasy 7').name, 'Final Fantasy VII'); assert.equal(u('Zzyzx Nothing Here'), null); assert.ok(U.suggest('silkson').some(x => /Silksong/.test(x.name)));
   const s = q => C.suggest(q).map(x => x.name); assert.ok(s('xenog').includes('Xenogears')); assert.ok(s('ocarina of').some(x => x === 'The Legend of Zelda: Ocarina of Time')); assert.equal(s('zelda oca')[0], 'The Legend of Zelda: Ocarina of Time'); assert.deepEqual(s('zz'), []);
   const t = Date.now(); for (let i = 0; i < 20; i++) C.suggest('final fantasy v'); assert.ok(Date.now() - t < 2500, 'typing stays quick');
 });

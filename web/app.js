@@ -14,7 +14,7 @@ const SOURCES = [
   ['Manuals', q => 'https://archive.org/search?query=' + (q ? q + '%20manual' : 'game%20manual') + '&and%5B%5D=mediatype%3A%22texts%22', 'Scanned booklets at the Internet Archive'],
   ['Web search', q => 'https://duckduckgo.com/?q=' + (q ? q + '+' : 'game+') + 'walkthrough+guide', 'Look everywhere else']];
 
-let S = { v: 3, cur: 'sample', guides: [], covers: {}, set: { look: 'night', font: 'sign', fs: 18, step: false, raw: false, dock: true, veil: true, follow: true, pad: true, auto: true, awake: false, tick: 'auto', art: true } };
+let S = { v: 3, cur: 'sample', guides: [], covers: {}, set: { look: 'night', font: 'sign', fs: 18, step: false, raw: false, dock: true, veil: true, follow: true, pad: true, auto: true, awake: false, updates: true, tick: 'auto', art: true } };
 const sample = () => ({ id: 'sample', game: 'Saltlight', name: 'Sample walkthrough', type: 'text' });
 const SRC = { sample: SAMPLE }, parsed = {};
 let view = 'games', gameOpen = '', q = '', want = '', focus = 0, V = null, hl = '', edit = '', link = { ra: '', retro: '' };
@@ -167,12 +167,12 @@ const byGame = () => { const m = new Map(); [...real()].sort((a, b) => (b.at || 
 /* Home: what you're playing now, what to pick up again, and everything you have. */
 function games() {
   const by = byGame(), box = `<form class="ask" id="playform"><input type="text" id="play" placeholder="What are you playing?" aria-label="What are you playing?" autocomplete="off" enterkeyhint="search"><button class="btn">Find guides</button></form><div id="sug"></div>`;
-  if (!by.size) return col(`<div class="hero"><canvas id="hero" width="256" height="144" aria-hidden="true"></canvas><div><h1>FAQ Yeah</h1><p>Game guides beside your game</p></div></div>${playing()}${box}
+  if (!by.size) return col(`<div class="hero"><canvas id="hero" width="256" height="144" aria-hidden="true"></canvas><div><h1>FAQ Yeah</h1><p>Game guides beside your game</p></div></div>${news()}${playing()}${box}
     <div class="list"><label class="row file"><input type="file" id="file" multiple><span class="ico" style="flex:none">${svg('file')}</span><span><b>Open a guide you already have</b><small>Text, web page, PDF, comic archive, spreadsheet or picture</small></span></label>
     <button class="row" id="see"><span class="ico" style="flex:none">${svg('guide')}</span><span><b>Try a sample guide</b><small>See how reading works in a minute</small></span></button>
     ${N ? `<button class="row" id="connect"><span class="ico" style="flex:none">${svg('link')}</span><span><b>Connect your emulator</b><small>The right guide opens when a game starts</small></span></button>` : ''}</div>`);
   const last = [...by.values()][0][0], nowG = now && S.guides.find(x => Parse.sameGame(now.name, x.game));
-  return col(`${playing()}${nowG && nowG.game === last.game ? '' : `<button class="cont" data-open="${last.id}">${backdrop(last.game)}${cover(last.game)}<span><small>Pick up where you left off</small><b>${esc(last.game)}</b><small>${esc(last.at_ || last.name)}</small>${prog(last) ? `<span class="meter"><i style="width:${prog(last)}%"></i></span>` : ''}</span></button>`}${box}
+  return col(`${news()}${playing()}${nowG && nowG.game === last.game ? '' : `<button class="cont" data-open="${last.id}">${backdrop(last.game)}${cover(last.game)}<span><small>Pick up where you left off</small><b>${esc(last.game)}</b><small>${esc(last.at_ || last.name)}</small>${prog(last) ? `<span class="meter"><i style="width:${prog(last)}%"></i></span>` : ''}</span></button>`}${box}
     <div class="head2"><h2>Your games</h2></div><div class="grid">${[...by].map(([n, gs]) => `<div class="game"><button ${gs.length === 1 ? `data-open="${gs[0].id}"` : `data-game="${esc(n)}"`}>${cover(n)}<b>${esc(n)}</b><small>${gs.length > 1 ? gs.length + ' guides' : state(gs[0])}</small></button><button class="more" data-game="${esc(n)}" aria-label="Options for ${esc(n)}">${svg('more')}</button></div>`).join('')}</div>`);
 }
 /* One game: its guides, and everything you can do to them. */
@@ -193,12 +193,24 @@ let artQ = '';
 const arts = L => L.map(a => `<button class="game" data-cover="${esc(a.src)}">${box(a.src, a.name)}<b>${esc(a.name)}</b><small>${esc(a.on)}</small></button>`).join('') || (N ? '<p class="note">No covers match that name.</p>' : '');
 /* Add: name the game, then three clear places to get a guide from. */
 function addView() {
-  const w = want.trim(), src = i => `<button class="row" data-src="${i}"><span class="ico" style="flex:none">${svg(i === 4 ? 'maps' : i === 5 ? 'book' : i === 6 ? 'find' : 'web')}</span><span><b>${SOURCES[i][0]}</b><small>${SOURCES[i][2]}</small></span>${svg('go')}</button>`;
+  const w = want.trim(), src = i => `<button class="row" data-src="${i}"><span class="ico" style="flex:none">${svg(i === 4 ? 'maps' : i === 5 ? 'book' : i === 6 || i === 0 ? 'find' : 'web')}</span><span><b>${SOURCES[i][0]}</b><small>${SOURCES[i][2]}</small></span>${svg('go')}</button>`;
   const pick = `<div class="list"><label class="row file"><input type="file" id="file" multiple><span class="ico" style="flex:none">${svg('file')}</span><span><b>Choose files</b><small>TXT, HTML, PDF, CBZ, XLSX or pictures</small></span></label><details><summary><div class="row"><span class="ico" style="flex:none">${svg('guide')}</span><span><b>Paste text</b><small>From anywhere you can copy</small></span>${svg('down')}</div></summary><div><textarea id="paste" aria-label="Guide text"></textarea><button class="btn soft" id="addp">Add this text</button></div></details></div>`;
-  const order = /zelda|link's|majora|ocarina/i.test(w) ? [2, 1, 3, 4, 5, 6] : [1, 3, 4, 5, 6];
   return col(`<h1>Add a guide</h1><form class="ask" id="addform"><input type="text" id="gname" placeholder="Which game?" aria-label="Which game?" autocomplete="off" enterkeyhint="search" value="${esc(want)}">${N ? '<button class="btn">Find</button>' : ''}</form><div id="sug"></div>`
-    + (N && w ? `<button class="cont" data-src="0">${backdrop(w)}${cover(w)}<span><small>Best place to start</small><b>Top guides on GameFAQs</b><small>FAQ Yeah points out the best rated one. Open it, then tap Save.</small></span>${svg('go')}</button><h2>Free guidebooks</h2><div id="lib">${libHtml()}</div><h2>More places</h2><div class="list">${order.map(src).join('')}</div>` : '')
+    + (N && w ? `<div id="found">${found()}</div><details class="card fold_"><summary><div class="row"><span><b>Search other places</b><small>Neoseeker, maps, manuals and more</small></span>${svg('down')}</div></summary><div style="padding:0">${[0, 1, 2, 3, 4, 5, 6].map(src).join('')}</div></details>` : '')
     + `<h2>From your device</h2>${pick}`);
+}
+/* The guides known to exist for this game, best first. Every row opens the guide's own page. */
+let wantOn = '', links = [];
+function found() {
+  const w = want.trim(), g = Guides.find(w, wantOn || artOn(w)), row = (ic, t, sm, url, list) => `<button class="row" data-link="${links.push({ url, list }) - 1}"><span class="ico" style="flex:none">${svg(ic)}</span><span><b>${t}</b><small>${sm}</small></span>${svg('go')}</button>`;
+  links = []; let h = ''; const f = g && g.gf[0], z = /zelda|majora|ocarina/i.test(w);
+  if (f) h += `<button class="cont" data-link="${links.push({ url: f.url, list: true }) - 1}">${backdrop(w)}${cover(w)}<span><small>Recommended${f.on ? ' for ' + f.on : ''}</small><b>Top rated walkthrough</b><small>GameFAQs. Opens the list and picks out the best one.</small></span>${svg('go')}</button>`;
+  let r = libHtml(); if (g && g.sw) r += row('guide', 'Illustrated walkthrough', 'StrategyWiki', 'https://strategywiki.org/wiki/' + encodeURI(g.sw).replace(/\?/g, '%3F').replace(/#/g, '%23'));
+  if (g && g.ign) r += row('web', 'Walkthrough and wiki', 'IGN', 'https://www.ign.com/wikis/' + encodeURI(g.ign));
+  if (z) r += row('web', 'Zelda Dungeon', 'Everything Zelda', 'https://www.zeldadungeon.net/');
+  if (g) g.gf.slice(1, 4).forEach(x => { if (x.on) r += row('list', x.on + ' version', 'More walkthroughs on GameFAQs', x.url, true); });
+  if (!f) h += `<button class="cont" data-src="0">${backdrop(w)}${cover(w)}<span><small>${r ? 'Also try' : 'Best place to start'}</small><b>Search GameFAQs</b><small>${esc(w)} isn't in the built-in list yet, so this searches for it.</small></span>${svg('go')}</button>`;
+  return `<h2>Guides for ${esc(w)}</h2>${h}${r ? `<div class="list">${r}</div>` : ''}`;
 }
 const sw = (k, t, sm) => `<div class="opt"><span>${t}${sm ? `<small>${sm}</small>` : ''}</span><button class="switch" role="switch" data-set="${k}" data-val="${!S.set[k]}" aria-checked="${S.set[k]}" aria-label="${t}"></button></div>`;
 const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-set="${k}" data-val='${JSON.stringify(v)}' aria-pressed="${S.set[k] === v}">${t}</button>`).join('')}</div>`;
@@ -221,7 +233,7 @@ function look() {
       + `</div><div class="list">${sw('follow', 'Follow my game', 'Open its guide and jump to where I am')}</div>`;
     if (info.displays > 1) h += `<h2>Two screens</h2><div class="list"><div class="opt"><span>Buttons control<small>Or tap Pad in the menu any time</small></span>${seg('pad', [[true, 'Game'], [false, 'Guide']])}</div>${sw('auto', 'Open on the smaller screen')}<button class="row" id="move"><span><b>Move to the other screen</b></span>${svg('go')}</button></div>`;
   }
-  h += `<h2>Reading</h2><div class="list">${reading()}${sw('veil', 'Hide names of sections ahead', 'Avoids spoilers')}${sw('dock', 'Map beside the text', 'On wide screens')}${N ? sw('art', 'Find covers for my games', 'Box art from the libretro library and Wikipedia') : ''}${N ? sw('awake', 'Keep the screen on') : ''}</div>`;
+  h += `<h2>Reading</h2><div class="list">${reading()}${sw('veil', 'Hide names of sections ahead', 'Avoids spoilers')}${sw('dock', 'Map beside the text', 'On wide screens')}${N ? sw('art', 'Find covers for my games', 'Box art from the libretro library and Wikipedia') : ''}${N ? sw('awake', 'Keep the screen on') + sw('updates', 'Tell me about new versions', 'Asks GitHub about twice a day') : ''}</div>`;
   if (N) h += `<h2>Ask and translate</h2><div class="list">${aiSetup()}</div>`;
   return col(h + `<h2>Backup</h2><div class="card" style="display:flex;flex-direction:column;gap:12px"><p class="note">One file with every guide, your progress and your pins. To restore it, add the file like any other guide.</p><button class="btn soft" id="backup">${svg('save')}Save a backup</button></div>
     <h2>Controller</h2><div class="card note">L1 and R1 change section or page. The D-pad moves between steps. A marks a step done, B goes back, X switches to one step at a time, Y opens maps.</div><p class="note">FAQ Yeah ${esc(info.version || 'web')}. Free and open source, with no account, ads or tracking. Guides belong to the people who wrote them.</p>`);
@@ -238,7 +250,8 @@ const gen = (n, c = '') => `<span class="cov gen ${c}" style="--h:${hue(n)}" ari
 const cover = (n, c = '') => { const a = artFor(n); return a ? box(a, n, c) : gen(n, c); };
 const backdrop = n => { const a = artFor(n); return a ? `<img class="back" src="${esc(a)}" alt="" aria-hidden="true">` : ''; };
 document.addEventListener('error', e => { const t = e.target; if (!t.matches || !t.matches('.cov img,img.back')) return; noArt.add(t.getAttribute('src')); if (t.className === 'back') t.remove(); else if (t.dataset.for) { const c = t.parentElement; c.outerHTML = gen(t.dataset.for, c.classList.contains('tinycov') ? 'tinycov' : ''); } }, true);
-const sugHtml = t => Covers.suggest(t).map(x => `<button class="row" data-pickgame="${esc(x.name)}"><span><b>${esc(x.name)}</b><small>${esc(x.on)}</small></span>${svg('go')}</button>`).join('');
+const sugHtml = t => { const L = Covers.suggest(t), k = x => [...Parse.title(x.name)].join(' '); Guides.suggest(t).forEach(x => { if (L.length < 6 && !L.some(y => k(y) === k(x))) L.push(x); });
+  return L.map(x => `<button class="row" data-pickgame="${esc(x.name)}" data-on="${esc(x.on)}"><span><b>${esc(x.name)}</b><small>${esc(x.on)}</small></span>${svg('go')}</button>`).join(''); };
 async function setCover(game, file) {
   try { const p = await picture(file), k = Math.min(1, 240 / Math.max(p.w, p.h) * .5), c = document.createElement('canvas'); c.width = p.w * k; c.height = p.h * k; c.getContext('2d').drawImage(p.el, 0, 0, c.width, c.height); S.covers[game] = c.toDataURL('image/jpeg', .85); edit = ''; redraw(); save(); } catch { toast('That picture could not be opened.'); }
 }
@@ -246,13 +259,14 @@ function playing() {
   if (!now) return ''; const g = S.guides.filter(x => x.id !== 'sample' && Parse.sameGame(now.name, x.game)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
   return `<div class="cont now">${cover(g ? g.game : now.name)}<span><small><i class="dot on"></i>Playing now${now.via ? ' in ' + esc(now.via) : ''}</small><b>${esc(now.name)}</b>${g ? `<button class="btn sm" data-open="${g.id}">Open guide</button>` : N ? '<button class="btn sm" id="findnow">Find a guide</button>' : ''}</span></div>`;
 }
-const goAdd = n => { want = n; keep(); view = 'add'; lib = null; draw(); if (N && n) libFind(); };
+let update = null;
+const news = () => update ? `<div class="news"><span><b>FAQ Yeah ${esc(update.version)} is out</b><small>Your guides stay when you update.</small></span><button class="btn plain sm" id="laterup">Later</button><button class="btn sm" id="getup">Get it</button></div>` : '';
+const goAdd = (n, on = '') => { want = n; wantOn = on; keep(); view = 'add'; lib = null; draw(); if (N && n) libFind(); };
 function libFind() { const n = want.trim(); if (!n) return toast('Type the name of a game first.'); typing(false); lib = { query: n, busy: true }; draw(); N.lib(n); }
 function libHtml() {
-  if (!lib) return ''; if (lib.busy) return `<p class="note">Looking for ${esc(lib.query)}</p>`;
-  if (lib.error) return `<p class="note">${esc(lib.error)}</p>`; if (lib.step) return `<p class="note">${esc(lib.step)}</p>`;
-  if (!lib.items.length) return `<p class="note">No free guidebook for ${esc(lib.query)}. Try the web below.</p>`;
-  return `<div class="list">${lib.items.map(x => `<button class="row" data-lib="${esc(x.title)}" ${lib.got ? 'disabled' : ''}><span class="ico" style="flex:none">${svg('book')}</span><span><b>${esc(x.title)}</b><small>The whole guide in one tap, from Wikibooks${x.pages > 1 ? `, ${x.pages} pages` : ''}</small></span><em>${lib.got === x.title ? 'Getting it' : 'Get'}</em></button>`).join('')}</div>`;
+  if (!lib) return ''; const line = (t, sm) => `<div class="row"><span class="ico" style="flex:none">${svg('book')}</span><span><b>${t}</b><small>${esc(sm)}</small></span></div>`;
+  if (lib.busy) return line('Checking for a free guidebook', 'Wikibooks'); if (lib.step) return line('Getting your guide', lib.step); if (lib.error) return line('Free guidebook', lib.error);
+  return lib.items.map(x => `<button class="row" data-lib="${esc(x.title)}" ${lib.got ? 'disabled' : ''}><span class="ico" style="flex:none">${svg('save')}</span><span><b>${esc(x.title)}, whole guidebook</b><small>Downloads in one tap from Wikibooks${x.pages > 1 ? `, ${x.pages} pages` : ''}</small></span><em>${lib.got === x.title ? 'Getting it' : 'Get'}</em></button>`).join('');
 }
 
 /* ---------- achievements ---------- */
@@ -477,7 +491,8 @@ async function fromNative(type, d) {
   else if (type === 'game') game_(d);
   else if (type === 'place') place_(d);
   else if (type === 'link') { link = { ...link, ...d }; if (view === 'look' && !typingNow()) redraw(); }
-  else if (type === 'lib') { lib = d; if ($('#lib')) $('#lib').innerHTML = libHtml(); }
+  else if (type === 'lib') { lib = d; if ($('#found')) $('#found').innerHTML = found(); }
+  else if (type === 'update') { update = d; if (view === 'games' && !typingNow()) redraw(); }
   else if (type === 'ach') { ach = d; if (d.box && now && Parse.sameGame(now.name, d.title)) S.guides.filter(g => Parse.sameGame(d.title, g.game)).forEach(g => { if (!S.covers[g.game]) S.covers[g.game] = 'ra/art/' + d.box; }); if (view === 'goals') redraw(); save(); }
   else if (type === 'answer') { const w = waiting[d.id]; delete waiting[d.id]; if (w) d.error ? w[1](d.error) : w[0](d.text); }
   else if (type === 'info') { Object.assign(info, d); redraw(); }
@@ -521,7 +536,7 @@ $('#body').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.v) visit(d.v);
   else if ('end' in d) { finished(); visit('games'); toast('Guide finished. Nice work.'); }
-  else if (d.pickgame) { typing(false); goAdd(d.pickgame); }
+  else if (d.pickgame) { typing(false); goAdd(d.pickgame, d.on); }
   else if (d.cover) { S.covers[gameOpen] = d.cover; noArt.delete(d.cover); redraw(); save(); toast('Cover changed.'); }
   else if ('art0' in d) { delete S.covers[gameOpen]; redraw(); save(); }
   else if (d.addto) goAdd(d.addto);
@@ -544,7 +559,10 @@ $('#body').addEventListener('click', async e => {
   else if (d.del) remove(d.del);
   else if (d.src) N.openBrowser(SOURCES[+d.src][1](encodeURIComponent(want.trim())), want.trim());
   else if (d.fs || d.set) setting(d);
-  else if (d.lib) { N.libGet(d.lib); lib = { ...lib, got: d.lib }; $('#lib').innerHTML = libHtml(); }
+  else if (d.lib) { N.libGet(d.lib); lib = { ...lib, got: d.lib }; $('#found').innerHTML = found(); }
+  else if (d.link) { const l = links[+d.link]; N.openGuide(l.url, want.trim(), !!l.list); }
+  else if (b.id === 'getup') N.getUpdate();
+  else if (b.id === 'laterup') { update = null; redraw(); }
   else if (b.id === 'findnow') goAdd(now.name);
   else if (b.id === 'ask') ask();
   else if (b.id === 'askall') ask(true);
@@ -565,7 +583,7 @@ $('#body').addEventListener('click', async e => {
   else if (b.id === 'raoff') { N.ra('', ''); info.raUser = ''; link.ra = ''; redraw(); }
   else if (b.id === 'addp') { const t = $('#paste').value; if (t.trim()) { typing(false); add([new File([t], (want.trim() || 'Pasted guide') + '.txt', { type: 'text/plain' })]); } else toast('Paste some text first.'); }
 });
-let qt; $('#body').addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; clearTimeout(qt); qt = setTimeout(() => { if ($('#hits')) $('#hits').innerHTML = hits(); }, 120); } if (e.target.id === 'gname') want = e.target.value; if (/^(gname|play)$/.test(e.target.id)) { const h = N ? sugHtml(e.target.value) : ''; $('#sug').innerHTML = h && `<div class="list">${h}</div>`; } if (e.target.id === 'artq') { artQ = e.target.value; $('#arts').innerHTML = arts(Covers.find(artQ, artOn(gameOpen), 12)); } });
+let qt; $('#body').addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; clearTimeout(qt); qt = setTimeout(() => { if ($('#hits')) $('#hits').innerHTML = hits(); }, 120); } if (e.target.id === 'gname') { want = e.target.value; wantOn = ''; } if (/^(gname|play)$/.test(e.target.id)) { const h = N ? sugHtml(e.target.value) : ''; $('#sug').innerHTML = h && `<div class="list">${h}</div>`; } if (e.target.id === 'artq') { artQ = e.target.value; $('#arts').innerHTML = arts(Covers.find(artQ, artOn(gameOpen), 12)); } });
 $('#body').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'playform') goAdd($('#play').value.trim()); else if (N) libFind(); });
 $('#body').addEventListener('change', e => { if (e.target.id === 'file' && e.target.files.length) { const f = [...e.target.files]; e.target.value = ''; add(f); }
   if (e.target.id === 'coverfile' && e.target.files[0]) setCover(e.target.dataset.game, e.target.files[0]); });
@@ -602,7 +620,7 @@ draw();
   if (!o && !N) { const old = await openDb('thoroughfare'); o = await get('state', old); if (o) { for (const g of o.guides) { if (g.id !== 'sample' && g.src != null) { SRC[g.id] = g.src; await put('src:' + g.id, g.src); } delete g.src; } } if (old) old.close(); }
   if (o && o.guides && o.guides.length) S = { ...S, ...o, v: 3, set: { ...S.set, ...o.set } }; if (o && o.v < 3) S.set.look = 'night';
   loaded = true; await load(G()); count(G());
-  if (N) setTimeout(() => fetch('covers.txt').then(r => r.text()).then(Covers.load).then(() => { if (/^(games|game|add)$/.test(view) && !typingNow()) redraw(); }).catch(() => {}), 0);
+  if (N) setTimeout(() => Promise.all([fetch('covers.txt').then(r => r.text()).then(Covers.load), fetch('guides.txt').then(r => r.text()).then(Guides.load)]).then(() => { if (/^(games|game|add)$/.test(view) && !typingNow()) redraw(); }).catch(() => {}), 0);
   // Home first. A guide opened in the last few hours comes straight back, because the game is probably still running.
   if (G().at && Date.now() - G().at < 6 * 3600e3 && (G().id !== 'sample' || S.tried)) view = 'guide';
   draw(); push();
@@ -613,5 +631,5 @@ draw();
 })();
 new ResizeObserver(() => { shape(); dock(); fit(); rail(); if (V) fitView(true); }).observe($('#deck'));
 if (document.fonts) document.fonts.ready.then(fit);
-return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, get playing() { return G().game; }, covers(c) { Object.assign(S.covers, c); redraw(); save(); }, get covered() { return Covers.ready; }, get view() { return view; }, go: visit, open };
+return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, get playing() { return G().game; }, covers(c) { Object.assign(S.covers, c); redraw(); save(); }, get covered() { return Covers.ready && Guides.ready; }, get view() { return view; }, go: visit, open };
 })();

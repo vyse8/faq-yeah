@@ -71,6 +71,15 @@ object Logic {
         val want = key(asked)
         return titles.distinct().map { it to key(it) }.filter { it.second.containsAll(want) }.sortedBy { it.second.size - want.size }.map { it.first }
     }
+    /** Versions as numbers, so 0.10 beats 0.9 and a finished version beats its own previews. */
+    fun version(v: String): List<Int> { val m = Regex("(\\d+)\\.(\\d+)(?:\\.(\\d+))?(-\\D*(\\d+)?)?").find(v) ?: return emptyList(); val g = m.groupValues; return listOf(g[1].toInt(), g[2].toInt(), g[3].toIntOrNull() ?: 0, if (g[4].isEmpty()) Int.MAX_VALUE else g[5].toIntOrNull() ?: 0) }
+    /** The newest release that has this app's file and is newer than this one: its version and where to get it. */
+    fun update(releases: String, mine: String, file: String): Pair<String, String>? {
+        val a = org.json.JSONArray(releases); val by = Comparator<List<Int>> { x, y -> x.zip(y).firstOrNull { it.first != it.second }?.let { it.first.compareTo(it.second) } ?: 0 }
+        return (0 until a.length()).map { a.getJSONObject(it) }.filter { !it.optBoolean("draft") && version(it.getString("tag_name")).isNotEmpty() }.mapNotNull { r ->
+            val l = r.optJSONArray("assets") ?: return@mapNotNull null; (0 until l.length()).map { l.getJSONObject(it) }.firstOrNull { it.getString("name") == file }?.let { r.getString("tag_name") to it.getString("browser_download_url") }
+        }.maxWithOrNull { x, y -> by.compare(version(x.first), version(y.first)) }?.takeIf { by.compare(version(it.first), version(mine)) > 0 && it.second.startsWith("https://github.com/vyse8/faq-yeah/") }?.let { it.first.removePrefix("v") to it.second }
+    }
     /** The picture on the Wikipedia article that is about this very game, or null. */
     fun wikiCover(answer: JSONObject, game: String): String? {
         val a = answer.optJSONObject("query")?.optJSONArray("pages") ?: return null

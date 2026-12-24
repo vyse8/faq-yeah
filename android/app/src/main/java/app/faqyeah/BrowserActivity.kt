@@ -48,7 +48,7 @@ class BrowserActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        game = intent.getStringExtra("game").orEmpty()
+        game = intent.getStringExtra("game").orEmpty(); toList = state == null && intent.getBooleanExtra("list", false)
         val dp = resources.displayMetrics.density; fun px(n: Int) = (n * dp).toInt()
         val card = getColor(R.color.card)
         fun round(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = px(radius).toFloat() }
@@ -109,10 +109,14 @@ class BrowserActivity : Activity() {
         web.evaluateJavascript(js) { r ->
             val o = runCatching { JSONObject(JSONTokener(r).nextValue() as String) }.getOrNull() ?: return@evaluateJavascript
             if (closed || saving || nextUrl.isNotEmpty()) return@evaluateJavascript
-            val url = o.getString("url"); say(o.getString("say")); status.setTypeface(null, android.graphics.Typeface.BOLD); status.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.go, 0)
+            val url = o.getString("url")
+            // The person asked for this game's guides, so go on from the game's page to its list. Once, and only for that tap.
+            if (toList) { toList = false; if (o.optBoolean("list")) { web.loadUrl(url); return@evaluateJavascript } }
+            say(o.getString("say")); status.setTypeface(null, android.graphics.Typeface.BOLD); status.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.go, 0)
             status.setOnClickListener { quiet(); if (URLUtil.isNetworkUrl(url)) web.loadUrl(url) }
         }
     }
+    private var toList = false
     private fun quiet() { status.setOnClickListener(null); status.isClickable = false; status.setTypeface(null, android.graphics.Typeface.NORMAL); status.setCompoundDrawablesRelative(null, null, null, null); status.visibility = View.GONE }
     private var addWhenLoaded = false; private var nextUrl = ""
     private var saving = false
@@ -129,6 +133,8 @@ class BrowserActivity : Activity() {
                 o.getString("type") == "file" -> download(o.getString("url"), agent, URLUtil.guessFileName(o.getString("url"), null, null), null)
                 o.optString("body").replace(Regex("<[^>]*>|\\s"), "").length < 40 && o.getJSONArray("imgs").length() == 0 -> say(getString(R.string.page_empty))
                 joinNow && last != null && last!!.getString("type") == o.getString("type") -> store(o.put("into", last!!.getString("url")), agent, true)
+                // Coming from a game, everything needed is known already, so one tap saves. The names can be changed later.
+                (last?.getString("game") ?: game).isNotBlank() && last == null -> { quiet(); val (g, n) = Logic.names(o.getString("title"), Uri.parse(o.getString("url")).host.orEmpty(), game); store(o.put("game", g).put("name", n), agent, false) }
                 else -> { quiet(); ask(o, agent) }
             }
         }
@@ -165,7 +171,7 @@ class BrowserActivity : Activity() {
             }.isSuccess
             runOnUiThread {
                 if (closed) return@runOnUiThread; saving = false
-                if (ok) { if (joining) last!!.put("page", o.getString("url")) else last = JSONObject().put("url", o.getString("url")).put("page", o.getString("url")).put("type", o.getString("type")).put("game", o.getString("game")).put("name", o.getString("name")); offerNext(o.optString("next")) } else say(getString(R.string.save_failed))
+                if (ok) { if (joining) last!!.put("page", o.getString("url")) else last = JSONObject().put("url", o.getString("url")).put("page", o.getString("url")).put("type", o.getString("type")).put("game", o.getString("game")).put("name", o.getString("name")); if (!joining && game.isNotBlank() && o.optString("next").isEmpty() && o.getString("type") == "text") finish() else offerNext(o.optString("next")) } else say(getString(R.string.save_failed))
             }
         }.start()
     }
@@ -192,5 +198,5 @@ class BrowserActivity : Activity() {
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(16384); while (o.size() < max) { val n = read(b, 0, minOf(b.size, max - o.size())); if (n < 0) break; o.write(b, 0, n) }; return o.toByteArray() }
     private fun picture(b: ByteArray) = Logic.imageType(b)?.let { "data:image/$it;base64," + Base64.encodeToString(b, Base64.NO_WRAP) }
 
-    companion object { fun open(c: Context, url: String, game: String) = c.startActivity(Intent(c, BrowserActivity::class.java).putExtra("url", url).putExtra("game", game)) }
+    companion object { fun open(c: Context, url: String, game: String, list: Boolean = false) = c.startActivity(Intent(c, BrowserActivity::class.java).putExtra("url", url).putExtra("game", game).putExtra("list", list)) }
 }

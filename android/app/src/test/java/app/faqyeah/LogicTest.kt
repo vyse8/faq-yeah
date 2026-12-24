@@ -37,6 +37,11 @@ class LogicTest {
         assertEquals("Some Game", Logic.bestTitles(all, "Some Game (USA).zip").first()); assertEquals(listOf("Some Game II"), Logic.bestTitles(all, "some game 2")); assertEquals(listOf("Some Game: The Long Subtitle"), Logic.bestTitles(all, "Long Subtitle"))
         assertEquals(listOf("C 1", "C 2", "C 10"), listOf("C 10", "C 2", "C 1").sortedBy(Logic::natural))
     }
+    @Test fun updates() {
+        fun rel(tag: String, file: String = "FAQ-Yeah.apk") = "{\"tag_name\":\"$tag\",\"assets\":[{\"name\":\"$file\",\"browser_download_url\":\"https://github.com/vyse8/faq-yeah/$tag\"}]}"
+        val all = "[${rel("v0.9.0")},${rel("v0.10.0-preview.2")},${rel("v0.10.0-preview.10")},${rel("v0.11.0", "other.apk")}]"
+        assertEquals("0.10.0-preview.10", Logic.update(all, "0.10.0-preview.2", "FAQ-Yeah.apk")!!.first); assertNull(Logic.update(all, "0.10.0-preview.10", "FAQ-Yeah.apk")); assertNull(Logic.update(all, "0.10.0", "FAQ-Yeah.apk")); assertNull(Logic.update("[]", "0.1.0", "FAQ-Yeah.apk"))
+    }
     @Test fun wikipediaCovers() {
         val o = org.json.JSONObject("""{"query":{"pages":[{"title":"Some Game (film)","index":1,"description":"2010 film","thumbnail":{"source":"no"}},{"title":"Some Game II","index":2,"description":"video game","thumbnail":{"source":"no"}},{"title":"Some Game","index":3,"description":"2024 video game","thumbnail":{"source":"yes"}}]}}""")
         assertEquals("yes", Logic.wikiCover(o, "Some Game")); assertNull(Logic.wikiCover(o, "Another Game")); assertNull(Logic.wikiCover(org.json.JSONObject(), "Some Game"))

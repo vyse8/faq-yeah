@@ -40,8 +40,9 @@ Needs Android 8 or later with an up-to-date Android System WebView. FAQ Yeah is 
 ## Why you'll like it
 
 **Guides in seconds**
-- Start typing and pick your game from more than 48,000 titles.
-- On GameFAQs, FAQ Yeah points out the best rated walkthrough. Open it, then tap **Save this guide**.
+- Start typing and pick your game from tens of thousands of titles.
+- See the guides that exist for that exact game: GameFAQs for more than 18,000 games, StrategyWiki for more than 3,000.
+- One tap opens the GameFAQs list and picks out the best rated walkthrough. Open it, tap **Save this guide**, and start reading.
 - Whole free guidebooks in one tap, including big ones for *Ocarina of Time*, *Chrono Trigger* and *Final Fantasy VI* and *VII*, courtesy of [Wikibooks](https://en.wikibooks.org).
 - Browse StrategyWiki, Zelda Dungeon, Neoseeker, VGMaps or anywhere else inside the app and save from there too. Multi-page guides join up one tap at a time.
 - Opens TXT, HTML, PDF, CBZ, XLSX and pictures. Share files or links to it from any app.
@@ -92,11 +93,11 @@ Preview builds use the package `app.faqyeah.preview`.
 
 ## Your data stays yours
 
-Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, box art, RetroAchievements, and the AI service you set up. To show a cover, it asks libretro's library on GitHub for that picture. If the game isn't in its built-in list, it looks up the name on Wikipedia. You can turn covers off in Settings. Keys you enter are sent only to the service they belong to.
+Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, box art, RetroAchievements, checking for updates, and the AI service you set up. The list of guides is built in, so finding one tells nobody what you play. To show a cover, it asks libretro's library on GitHub for that picture. If the game isn't in its built-in list, it looks up the name on Wikipedia. You can turn covers off in Settings. Keys you enter are sent only to the service they belong to.
 
 ## Guides belong to their authors
 
-FAQ Yeah doesn't host guides or crawl sites. It saves the page you're looking at, for your own use, when you ask. Its pick on GameFAQs comes from reading the list already on your screen. Automatic downloads come only from Wikibooks, whose text is free to share. If a guide helped you, visit its site and thank whoever wrote it.
+FAQ Yeah doesn't host guides or crawl sites. It saves the page you're looking at, for your own use, when you ask. Its pick on GameFAQs comes from reading the list already on your screen. The built-in list of guide addresses comes from [Wikidata](https://www.wikidata.org). Automatic downloads come only from Wikibooks, whose text is free to share. If a guide helped you, visit its site and thank whoever wrote it.
 
 ## Join in
 

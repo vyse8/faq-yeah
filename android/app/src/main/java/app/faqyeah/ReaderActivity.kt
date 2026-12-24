@@ -109,6 +109,17 @@ class ReaderActivity : Activity() {
     private fun info() = JSONObject().put("companion", screens() > 1).put("displays", screens()).put("version", BuildConfig.VERSION_NAME).put("raUser", prefs.getString("raUser", ""))
         .put("esde", prefs.contains("esde")).put("usage", GameWatcher.usageAllowed(this)).put("lang", java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH))
         .put("ai", prefs.getString("aiModel", "").orEmpty().isNotEmpty()).put("aiKind", prefs.getString("aiKind", "gemini")).put("aiModel", prefs.getString("aiModel", "")).put("aiBase", prefs.getString("aiBase", ""))
+    private var newer: Pair<String, String>? = null
+    /** Asks GitHub, about twice a day, whether there is a newer version. Nothing about the person or their games is sent. */
+    private fun checkForUpdate() {
+        if (BuildConfig.DEBUG || !prefs.getBoolean("updates", true)) return
+        work.execute {
+            val kept = prefs.getString("releases", null).takeIf { System.currentTimeMillis() - prefs.getLong("releasesAt", 0) < 12 * 3_600_000L }
+            val all = kept ?: runCatching { Net.text("https://api.github.com/repos/vyse8/faq-yeah/releases?per_page=8") }.getOrNull()?.also { prefs.edit().putString("releases", it).putLong("releasesAt", System.currentTimeMillis()).apply() } ?: return@execute
+            newer = runCatching { Logic.update(all, BuildConfig.VERSION_NAME, if (packageName.endsWith(".preview")) "FAQ-Yeah-preview.apk" else "FAQ-Yeah.apk") }.getOrNull()
+            newer?.let { ui.post { send("update", JSONObject().put("version", it.first)) } }
+        }
+    }
     fun playing(game: String, via: String) = ui.post { send("game", JSONObject().put("name", game).put("via", via)) }
 
     /** Achievement badges and box art, kept on the device after the first look. The names are digits, so nothing else can be asked for. */
@@ -206,7 +217,7 @@ class ReaderActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface fun info(): String = this@ReaderActivity.info().toString()
         @JavascriptInterface fun set(json: String) {
-            val o = JSONObject(json); prefs.edit().apply { for (k in listOf("pad", "auto", "awake", "follow")) if (o.has(k)) putBoolean(k, o.getBoolean(k)) }.apply(); ui.post { focusRule() }
+            val o = JSONObject(json); prefs.edit().apply { for (k in listOf("pad", "auto", "awake", "follow", "updates")) if (o.has(k)) putBoolean(k, o.getBoolean(k)) }.apply(); ui.post { focusRule() }
         }
         @JavascriptInterface fun typing(on: Boolean) { ui.post { this@ReaderActivity.typing(on) } }
         /** Match the space around the page, and the system icons in it, to the reader's colors. */
@@ -215,9 +226,11 @@ class ReaderActivity : Activity() {
             @Suppress("DEPRECATION") run { window.statusBarColor = Color.parseColor(background); window.navigationBarColor = Color.parseColor(panel) }
             androidx.core.view.WindowCompat.getInsetsController(window, root).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         } } }
-        @JavascriptInterface fun ready() = watcher.repeat()
+        @JavascriptInterface fun ready() { watcher.repeat(); checkForUpdate() }
         @JavascriptInterface fun move() { ui.post { Screens.move(this@ReaderActivity) } }
         @JavascriptInterface fun openBrowser(url: String, game: String) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game) } }
+        @JavascriptInterface fun openGuide(url: String, game: String, list: Boolean) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game, list) } }
+        @JavascriptInterface fun getUpdate() { ui.post { newer?.let { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.second))) } } } }
         @JavascriptInterface fun inbox(): String = Inbox.list(this@ReaderActivity)
         @JavascriptInterface fun inboxDone(name: String) = Inbox.done(this@ReaderActivity, name)
         @JavascriptInterface fun ra(user: String, key: String) { prefs.edit().putString("raUser", user).putString("raKey", key).apply(); watcher.signedIn() }

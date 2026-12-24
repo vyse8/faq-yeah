@@ -133,6 +133,21 @@ class AppTest {
         }
     }
 
+    @Test fun fromGameToReadingInThreeTaps() {
+        val on = "<script>window.FAQ_TEST=1</script>"; val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
+        serve { path, _ -> seen += path; "text/html" to when {
+            path.endsWith("/faqs/2") -> "<html><head><title>Paper Realm - Guide and Walkthrough - PlayStation - By Ann - GameFAQs</title></head><body>$on<pre>${two.replace("Go in.", "Walk to the gate and wait. ".repeat(90))}</pre></body></html>"
+            path.endsWith("/faqs") -> "<html><body>$on<ol><li><a href='/ps/7-paper-realm/faqs/1'>Shop Guide</a> 20KB</li><li><a href='/ps/7-paper-realm/faqs/2'>Guide and Walkthrough</a> by Ann 400KB Highest Rated</li></ol></body></html>"
+            else -> "<html><body>$on<a href='/ps/7-paper-realm/faqs'>FAQs</a></body></html>"
+        }.toByteArray() }.use { srv ->
+            open(); val mon = ins.addMonitor(BrowserActivity::class.java.name, null, false); js("Native.openGuide('http://127.0.0.1:${srv.localPort}/ps/7-paper-realm','Paper Realm',true)"); val b = ins.waitForMonitorWithTimeout(mon, 15000) as BrowserActivity
+            fun find(v: android.view.View, t: String): android.view.View? = if (v is android.widget.TextView && v.visibility == 0 && t in v.text) v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it), t) } }
+            fun tap(t: String) { until("sees $t") { main { find(b.window.decorView, t) } != null }; main { find(b.window.decorView, t)!!.performClick() } }
+            until("goes on to the list") { seen.any { it.endsWith("/faqs") } }; until("picks the best") { main { find(b.window.decorView, "Top pick: Guide and Walkthrough by Ann") } != null }; shot("top-pick", b); tap("Top pick"); until("guide loads") { js("location.pathname+document.readyState", b.web) == "/ps/7-paper-realm/faqs/2complete" }; tap("Save this guide")
+            until("and opens to read") { js("App.playing+App.view") == "Paper Realmguide" }
+        }
+    }
+
     @Test fun showsAndKeepsBoxArt() {
         val png = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF9A5030.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
         File(app.filesDir, "covers").deleteRecursively(); val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
