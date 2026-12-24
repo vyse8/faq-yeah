@@ -243,7 +243,7 @@ const waiting = {}; let asked = 0;
 const model = (system, user) => new Promise((ok, no) => { const id = ++asked; waiting[id] = [ok, no]; N.ask(id, system, user); });
 const answerHtml = () => !answer || answer.g !== G().id ? '' : answer.busy ? '<p class="note">Reading the guide</p>' : answer.error ? `<div class="card">${esc(answer.error)}${answer.more ? '<br><button class="btn soft sm" id="askall" style="margin-top:12px">Search the whole guide</button>' : ''}</div>` : `<div class="reply">${answer.text.split(/\n+/).filter(Boolean).map(p => `<p>${esc(p.replace(/\*\*/g, '')).replace(/\[(\d+)\]/g, (m, n) => answer.src[n - 1] ? `<button class="cite" data-hit="${answer.src[n - 1].s}.${answer.src[n - 1].n}" aria-label="Open source ${n}">${n}</button>` : '')}</p>`).join('')}</div>`;
 async function ask(all) {
-  const t = ($('#q') || {}).value?.trim(); if (!t || t.length < 3) return toast('Type a question first.'); typing(false);
+  const t = ($('#q') || {}).value?.trim(); if (!t || t.length < 3) return toast('Type a question first.'); q = t; typing(false);
   const upto = S.set.veil && !all ? Math.max(P().far || 0, P().s) + 1 : undefined, src = Parse.rank(t, secs(), 9, upto), id = G().id;
   if (!src.length) { answer = { g: id, error: upto === undefined ? 'Nothing in this guide is about that.' : 'Nothing about that in the sections you have reached.', more: upto !== undefined }; return draw(); }
   answer = { g: id, busy: true }; draw();
