@@ -71,8 +71,11 @@ object Logic {
         val want = key(asked)
         return titles.distinct().map { it to key(it) }.filter { it.second.containsAll(want) }.sortedBy { it.second.size - want.size }.map { it.first }
     }
-    /** Are two small pictures of the screen the same, give or take a blinking cursor? */
-    fun alike(a: IntArray, b: IntArray): Boolean { if (a.size != b.size) return false; var d = 0L; for (i in a.indices) for (s in 0..16 step 8) d += kotlin.math.abs((a[i] shr s and 255) - (b[i] shr s and 255)); return d / (a.size * 3f) < 1.2f }
+    /**
+     * Are two small pictures of the screen the same, give or take a blinking cursor? New dialogue over the same background changes
+     * only a few spots, so this counts spots that changed rather than how much the whole picture did.
+     */
+    fun alike(a: IntArray, b: IntArray): Boolean { if (a.size != b.size) return false; val n = a.indices.count { i -> (0..16 step 8).sumOf { s -> kotlin.math.abs((a[i] shr s and 255) - (b[i] shr s and 255)) } > 36 }; return n <= 3 }
     /** Groups marked pixels that touch into boxes: left, top, right, bottom. Each grows a little, because the marks sit inside the letters. */
     fun patches(map: FloatArray, w: Int, h: Int): List<FloatArray> {
         val seen = BooleanArray(w * h); val todo = IntArray(w * h); val out = mutableListOf<FloatArray>()

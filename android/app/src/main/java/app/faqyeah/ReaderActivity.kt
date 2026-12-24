@@ -152,7 +152,7 @@ class ReaderActivity : Activity() {
     private fun again(wait: Long = if (getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) 20_000 else 6_000) { ui.removeCallbacks(tick); if (following && shown && Eyes.on != null) ui.postDelayed(tick, wait) }
     private fun glance() {
         val area = mine(); val b = Eyes.on?.look() ?: return; if (Words.blank(b)) return; hide(b, area)
-        val small = android.graphics.Bitmap.createScaledBitmap(b, 48, 27, true); val now = IntArray(48 * 27).also { small.getPixels(it, 0, 48, 0, 0, 48, 27) }
+        val small = android.graphics.Bitmap.createScaledBitmap(b, 160, 90, true); val now = IntArray(160 * 90).also { small.getPixels(it, 0, 160, 0, 0, 160, 90) }
         val same = frame?.let { Logic.alike(it, now) } ?: false; frame = now
         // Reading is the costly part, so a picture that hasn't changed is not read again.
         if (same && said != null) { if (repeats++ < 2) seen(said, null, true); return }

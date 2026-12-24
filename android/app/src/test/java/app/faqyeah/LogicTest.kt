@@ -37,7 +37,7 @@ class LogicTest {
         assertEquals("Some Game", Logic.bestTitles(all, "Some Game (USA).zip").first()); assertEquals(listOf("Some Game II"), Logic.bestTitles(all, "some game 2")); assertEquals(listOf("Some Game: The Long Subtitle"), Logic.bestTitles(all, "Long Subtitle"))
         assertEquals(listOf("C 1", "C 2", "C 10"), listOf("C 10", "C 2", "C 1").sortedBy(Logic::natural))
     }
-    @Test fun knowsWhenTheScreenHasChanged() { val a = IntArray(1296) { 0xFF203040.toInt() }; val b = a.clone().also { it[5] = -1 }; assertTrue(Logic.alike(a, b)); assertFalse(Logic.alike(a, IntArray(1296) { if (it < 500) -1 else a[it] })); assertFalse(Logic.alike(a, IntArray(3))) }
+    @Test fun knowsWhenTheScreenHasChanged() { val a = IntArray(1296) { 0xFF203040.toInt() }; val b = a.clone().also { it[5] = -1 }; assertTrue(Logic.alike(a, b)); assertFalse("a new word is news", Logic.alike(a, IntArray(1296) { if (it in 300..308) -1 else a[it] })); assertFalse(Logic.alike(a, IntArray(3))) }
     @Test fun findsPatchesOfText() {
         val w = 40; val h = 20; val m = FloatArray(w * h); for (y in 3..7) for (x in 5..20) m[y * w + x] = .9f; for (y in 12..16) for (x in 25..36) m[y * w + x] = .8f; m[0] = .9f
         val p = Logic.patches(m, w, h); assertEquals("a lone speck is not text", 2, p.size); assertTrue(p[0][0] < 5 && p[0][2] > 21 && p[1][1] < 12)
