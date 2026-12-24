@@ -189,6 +189,7 @@ class ReaderActivity : Activity() {
             val o = JSONObject(json); prefs.edit().apply { for (k in listOf("pad", "auto", "awake", "follow")) if (o.has(k)) putBoolean(k, o.getBoolean(k)) }.apply(); ui.post { focusRule() }
         }
         @JavascriptInterface fun typing(on: Boolean) { ui.post { this@ReaderActivity.typing(on) } }
+        @JavascriptInterface fun ready() = watcher.repeat()
         @JavascriptInterface fun move() { ui.post { Screens.move(this@ReaderActivity) } }
         @JavascriptInterface fun openBrowser(url: String, game: String) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game) } }
         @JavascriptInterface fun inbox(): String = Inbox.list(this@ReaderActivity)

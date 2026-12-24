@@ -27,7 +27,9 @@ class GameWatcher(private val c: Context, private val tell: (String, Any) -> Uni
         }
     }
     fun stop() { pool?.shutdownNow(); pool = null }
-    fun signedIn() { lastId = 0; said.clear(); pool?.execute { achievements() } }
+    /** Say everything again: the page has just loaded and heard none of it. */
+    @Synchronized fun repeat() { lastId = 0; said.clear() }
+    fun signedIn() { repeat(); pool?.execute { achievements() } }
     private fun on() = c.prefs.getBoolean("follow", true)
     @Synchronized private fun once(type: String, key: String, value: String) { if (said[type + key] == value) return; said[type + key] = value; tell(type, if (key.isEmpty()) value else JSONObject().put(key, value)) }
 

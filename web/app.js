@@ -439,7 +439,8 @@ const ready = (async () => {
   if (o && o.guides && o.guides.length) S = { ...S, ...o, set: { ...S.set, ...o.set } };
   loaded = true; await load(G()); draw(); push();
   await inbox();                        // first, so a game already running can find a guide that was just added
-  started = true; for (const x of later.splice(0)) await fromNative(...x);
+  started = true; if (N) N.ready();      // ask again for anything Android said before this page could hear it
+  for (const x of later.splice(0)) await fromNative(...x);
   return S.cur === 'sample' ? P().s : 0;
 })();
 new ResizeObserver(() => { shape(); dock(); fit(); if (V) fitView(true); }).observe($('#deck'));
