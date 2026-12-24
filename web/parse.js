@@ -13,13 +13,24 @@ const Parse = (() => {
     const [ch, n] = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
     return '-=_*~#.+\u2500\u2550'.includes(ch) && n / t.length >= .85;
   }
-  function banner(l) {
+  function banner(l, least = 8) {
     const m = l.match(BANNER); if (!m) return null;
     const t = m[2].trim(), d = (m[1] + m[3]).replace(/\s/g, '').length;
-    if (d < 8 || letters(t) < 3 || t.length > 60 || / {3,}|[|_\\]/.test(t)) return null;
+    if (d < least || letters(t) < 3 || t.length > 60 || / {3,}|[|_\\]/.test(t)) return null;
     return t;
   }
   const NUM = /^\s*(?:\[?\(?(?:\d+|[IVX]+)(?:[.\-]\d+|[.\-][A-Z])*[\]).:]*)\s+([A-Z(].{2,52})$/;
+  // Search codes such as [SH02] or (*WT5*), at either end of a heading.
+  const CODE = '[\\[({<|](?=[^\\s]*[A-Z0-9])[A-Z0-9_.*#:\\-]{2,14}[\\])}>|]';
+  const CODE_END = new RegExp('\\s+' + CODE + '\\s*$'), CODE_START = new RegExp('^\\s*' + CODE + '\\s*(?=\\S)');
+  const uncode = l => { const a = l.replace(CODE_END, ''), b = a.replace(CODE_START, ''); return letters(b) >= 3 ? b.trimEnd() : l; };
+  // The line above or below a heading: ====, +-----+, o---o and the like. Short ones only count right under a title.
+  const edge = l => { const t = l.trim(); return t.length >= 18 && /^[+o*#|.:'`,\/\\_\-=~\u2500-\u257f ]+$/i.test(t) && /[-=_*#~\u2500\u2550]{10}/.test(t); };
+  /** The words inside a frame such as "|  THE CASTLE  |" or "##  THE CASTLE  ##", or null. */
+  function framed(l) {
+    const m = /^\s*([|#*:!\u2502\u2551]{1,4})(\s+)(\S.*?)\s+([|#*:!\u2502\u2551]{1,4})\s*$/.exec(l); if (!m) return null;
+    const t = uncode(m[3]); return letters(t) >= 3 && t.length <= 60 && !/ {4,}|[|_\\]/.test(t) ? t : null;
+  }
   const LIST = /^\s*(?:\[[ xX]?\]|\([ ]\)|[-*\u2022+]|\d{1,2}[.)])\s+(?=\S)/;
   // Which list items are things to do, as opposed to facts laid out as a list?
   const ACT = /^(?:first|then|next|now|finally|after that)?,?\s*(?:go|head|walk|run|enter|exit|leave|talk|speak|get|grab|take|pick|collect|open|use|equip|buy|sell|defeat|kill|beat|fight|climb|jump|cross|follow|return|save|push|pull|press|hit|turn|find|search|examine|check|inspect|ride|give|show|choose|select|continue|proceed|make|drop|fall|light|step|move|wait|board|fly|sail|rest|heal|learn|trade|unlock|activate|put|place|set|blow|throw|bring|visit|complete|finish|start|stand|swim|dive|dig|bomb|shoot|destroy|break|solve|look|tell|ask|answer|win|steal|recruit|explore|read|flip|descend|ascend|keep|play|clear)\b/i;
@@ -37,27 +48,34 @@ const Parse = (() => {
     const L = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map(l => l.trimEnd());
     const out = [{ title: 'Start', blocks: [] }];
     const cur = () => out[out.length - 1];
-    const open = t => {
-      t = clean(t);
+    const open = (t, line = '') => {
+      t = clean(t); const code = (line.match(new RegExp(CODE)) || [])[0];
       if (cur().title.toLowerCase() === t.toLowerCase()) return;      // same banner above and below a map
       if (!cur().blocks.length && out.length > 1) { cur().title += ': ' + t; return; }
-      out.push({ title: t, blocks: [] });
+      out.push({ title: t, blocks: [], ...(code && !t.includes(code) ? { full: t + ' ' + code } : {}) });
     };
     const blank = i => i < 0 || i >= L.length || !L[i].trim();
     let i = 0;
     while (i < L.length) {
       const l = L[i];
       if (!l.trim()) { i++; continue; }
-      const b = banner(l);
-      if (b) { open(b); i++; continue; }
+      const near = isRule(L[i - 1] || '') || isRule(L[i + 1] || '') || edge(L[i - 1] || '') || edge(L[i + 1] || ''), b = banner(l) || uncode(l) !== l && banner(uncode(l)) || near && banner(l, 4);
+      if (b) { open(b, l); i++; continue; }
+      // A title in a box: one or two lines between two edges, with nothing drawn around it.
+      if (edge(l) && blank(i - 1) || isRule(l)) {
+        let e = i + 1; const t = []; while (e < L.length && e < i + 6 && !edge(L[e]) && !isRule(L[e])) { const f = framed(L[e]); if (f) t.push(f); else if (/\w/.test(L[e]) || !L[e].trim()) { t.length = 0; break; } e++; }
+        if (t.length && t.length < 3 && e < L.length && (edge(L[e]) || isRule(L[e])) && !(L[e + 1] || '').trim().startsWith('|')) { open(t[0], L[i + 1]); if (t[1]) cur().blocks.push({ kind: 'step', text: t[1] }); i = e + 1; continue; }
+      }
       const nx = L[i + 1] || '';
       if (isRule(l) && !(l.includes('_') && nx.trim() && artLine(nx) && !banner(nx) && !isRule(nx))) { i++; continue; }
-      const s = l.trim();
+      const s = uncode(l).trim(), coded = s !== l.trim();
       const alone = (blank(i - 1) || isRule(L[i - 1])) && (blank(i + 1) || isRule(L[i + 1]));
-      const under = i + 1 < L.length && isRule(L[i + 1]);
-      if (s.length < 62 && letters(s) >= 3 && !artLine(l) && !/[,;]$/.test(s) &&
-        (under && alone && !/[.!?]$/.test(s) || alone && !/[.!?]$/.test(s) && (NUM.test(l) || s === s.toUpperCase() && letters(s) >= 4))) {
-        open(s); i++; continue;
+      const line = nx.trim(), short_ = blank(i - 1) && /^([-=~^*_#])\1{2,}$/.test(line) && line.length >= s.length * .5 && line.length <= l.trim().length * 1.6 + 4;      // "1.2 The Castle" over "--------------"
+      const under = i + 1 < L.length && (isRule(nx) || short_);
+      if (short_ && letters(s) >= 3 && s.length < 62 && !artLine(s)) { open(s, l); i += 2; continue; }
+      if (s.length < 62 && letters(s) >= 3 && !artLine(coded ? s : l) && !/[,;]$/.test(s) &&
+        (under && alone && (!/[.!?]$/.test(s) || !/\.$/.test(s) && isRule(L[i - 1] || '')) || alone && !/[.!?]$/.test(s) && (NUM.test(coded ? s : l) || coded && letters(s) >= 4 && (isRule(L[i - 1] || '') || under) || s === s.toUpperCase() && letters(s) >= 4))) {
+        open(s, l); i++; continue;
       }
       // gather a chunk of non-blank lines
       let j = i; const c = [];
@@ -116,7 +134,7 @@ const Parse = (() => {
   const SMALL = /^(a|an|and|at|by|for|from|in|of|on|or|the|to|with|vs)$/i, KEEP = /^([IVX]+|[^AEIOUY]+|HP|MP|EXP|AP|EP|FAQ|NPC|USA|II?I?[A-Z])$/;
   function tidy(t) {
     let r = t.replace(/\s*[[({<](?=[^\])}>]*\d|[A-Z]{3,6}[\])}>])[A-Z0-9_.\-]{2,9}[\])}>]\s*$/, '').replace(/[\s:;,-]+$/, '').trim(); if (letters(r) < 3) return t;
-    if (r === r.toUpperCase() && letters(r) >= 4) r = r.split(' ').map((w, i) => { const c = w.replace(/[^A-Za-z0-9]/g, ''); return KEEP.test(c) && c.length < 5 ? w : i && SMALL.test(c) ? w.toLowerCase() : w.toLowerCase().replace(/(^|[^a-z\u00e0-\u00ff'\u2019])([a-z\u00e0-\u00ff])/g, (m, a, b) => a + b.toUpperCase()); }).join(' ');
+    if (r === r.toUpperCase() && letters(r) >= 4) r = r.split(' ').map((w, i, all) => { const c = w.replace(/[^A-Za-z0-9]/g, ''); return KEEP.test(c) && c.length < 5 ? w : SMALL.test(c) && all.slice(0, i).some(x => /[A-Z]{2}/.test(x)) ? w.toLowerCase() : w.toLowerCase().replace(/(^|[^a-z\u00e0-\u00ff'\u2019])([a-z\u00e0-\u00ff])/g, (m, a, b) => a + b.toUpperCase()); }).join(' ');
     return r;
   }
   function finish(out) {
@@ -134,7 +152,7 @@ const Parse = (() => {
         if (box || DOLIST.test(s.title) || !REF.test(s.title) && run.filter(b => ACT.test(b.text) || LOOT.test(b.text)).length * 2 >= run.length) run.forEach(b => b.todo = true);
         i = j;
       }
-      const t = tidy(s.title); if (t !== s.title) { s.full = s.title; s.title = t; }
+      const t = tidy(s.title); if (t !== s.title) { s.full = s.full || s.title; s.title = t; }
     });
     return r.length ? r : [{ title: 'Start', blocks: [{ kind: 'step', text: 'This file has no readable text.' }] }];
   }

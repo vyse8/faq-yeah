@@ -24,7 +24,8 @@ class Words private constructor(c: Context) {
     private val finder = model(c, "find.onnx"); private val reader = model(c, "read.onnx")
     private val letters = listOf("") + c.assets.open("ocr/letters.txt").bufferedReader().readLines() + " "
 
-    fun read(b: Bitmap): List<Line> = find(b).mapNotNull { r -> line(b, r)?.let { Line(it, r) } }
+    /** [size] is how large the picture is looked at. Pixel letters that defeat one size are often clear at another. */
+    fun read(b: Bitmap, size: Int = 960): List<Line> = find(b, size).mapNotNull { r -> line(b, r)?.let { Line(it, r) } }
 
     /** The picture's part [from] drawn at [w] x [h], as the blue, green and red planes the models expect. */
     private fun planes(b: Bitmap, from: Rect, w: Int, h: Int, wide: Int = w, value: (Int, Int) -> Float): FloatBuffer {
@@ -35,8 +36,8 @@ class Words private constructor(c: Context) {
         return out
     }
     /** Where the text is. The model marks each pixel as text or not, and each connected patch becomes one box. */
-    private fun find(b: Bitmap): List<Rect> {
-        val k = 960f / max(b.width, b.height); val w = max(32, (b.width * k / 32).roundToInt() * 32); val h = max(32, (b.height * k / 32).roundToInt() * 32)
+    private fun find(b: Bitmap, size: Int): List<Rect> {
+        val k = size.toFloat() / max(b.width, b.height); val w = max(32, (b.width * k / 32).roundToInt() * 32); val h = max(32, (b.height * k / 32).roundToInt() * 32)
         val mean = floatArrayOf(.485f, .456f, .406f); val dev = floatArrayOf(.229f, .224f, .225f)
         val map = OnnxTensor.createTensor(env, planes(b, Rect(0, 0, b.width, b.height), w, h) { ch, v -> (v / 255f - mean[ch]) / dev[ch] }, longArrayOf(1, 3, h.toLong(), w.toLong())).use { t -> finder.run(mapOf(finder.inputNames.first() to t)).use { r -> FloatArray(w * h).also { (r[0] as OnnxTensor).floatBuffer.get(it) } } }
         return Logic.patches(map, w, h).map { p -> Rect((p[0] * b.width / w).toInt(), (p[1] * b.height / h).toInt(), ceil(p[2] * b.width / w).toInt(), ceil(p[3] * b.height / h).toInt()).apply { intersect(0, 0, b.width, b.height) } }

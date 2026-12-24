@@ -1,6 +1,7 @@
 // Runs inside the page the reader is looking at. Picks out the link most worth opening next, or returns null.
 (() => {
   const game = GAME_NAME, here = new URL(location.href); if (!/(^|\.)gamefaqs\.gamespot\.com$/.test(here.hostname) && !window.FAQ_TEST) return null;
+  if (/^(just a moment|attention required|one moment)/i.test(document.title.trim())) return JSON.stringify({ say: 'This site is checking that you are a person. Answer it to go on.', url: '' });
   const ROMAN = { ii: '2', iii: '3', iv: '4', vi: '6', vii: '7', viii: '8', ix: '9' };
   const words = s => new Set(s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/['\u2019]/g, '').split(/[^\p{L}\p{N}]+/u).filter(w => w && !/^(the|a|an|of|and)$/.test(w)).map(w => ROMAN[w] || w));
   const text = e => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim(), at = a => { try { return new URL(a.getAttribute('href'), here); } catch { return null; } };

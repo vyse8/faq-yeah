@@ -118,7 +118,7 @@ class BrowserActivity : Activity() {
     }
     private var toList = false
     private fun quiet() { status.setOnClickListener(null); status.isClickable = false; status.setTypeface(null, android.graphics.Typeface.NORMAL); status.setCompoundDrawablesRelative(null, null, null, null); status.visibility = View.GONE }
-    private var addWhenLoaded = false; private var nextUrl = ""
+    private var addWhenLoaded = false; private var nextUrl = ""; private val added = mutableSetOf<String>()
     private var saving = false
         set(v) { field = v; save.isEnabled = !v; save.alpha = if (v) .5f else 1f }
 
@@ -130,8 +130,10 @@ class BrowserActivity : Activity() {
             val o = runCatching { JSONObject(JSONTokener(r).nextValue() as String) }.getOrNull(); saving = false
             when {
                 o == null -> say(getString(R.string.save_failed))
+                o.getString("type") == "check" -> say(getString(R.string.page_check))
+                o.getString("type") == "list" -> say(getString(R.string.page_list))
                 o.getString("type") == "file" -> download(o.getString("url"), agent, URLUtil.guessFileName(o.getString("url"), null, null), null)
-                o.optString("body").replace(Regex("<[^>]*>|\\s"), "").length < 40 && o.getJSONArray("imgs").length() == 0 -> say(getString(R.string.page_empty))
+                o.optString("body").replace(Regex("<[^>]*>|\\s"), "").length < 120 && o.getJSONArray("imgs").length() == 0 -> say(getString(R.string.page_empty))
                 joinNow && last != null && last!!.getString("type") == o.getString("type") -> store(o.put("into", last!!.getString("url")), agent, true)
                 // Coming from a game, everything needed is known already, so one tap saves. The names can be changed later.
                 (last?.getString("game") ?: game).isNotBlank() && last == null -> { quiet(); val (g, n) = Logic.names(o.getString("title"), Uri.parse(o.getString("url")).host.orEmpty(), game); store(o.put("game", g).put("name", n), agent, false) }
@@ -177,7 +179,8 @@ class BrowserActivity : Activity() {
     }
     /** After saving a page, offer the next one. Each tap opens and saves a single page, just as reading on would. */
     private fun offerNext(next: String) {
-        if (next.isEmpty()) { say(getString(R.string.saved_last)); return }
+        web.url?.let { added += it.substringBefore('#') }
+        if (next.isEmpty() || next in added) { say(getString(if (added.size > 1) R.string.saved_all else R.string.saved_last)); return }
         nextUrl = next; say(getString(R.string.saved_next)); status.setTypeface(null, android.graphics.Typeface.BOLD)
         status.setOnClickListener { if (!saving && nextUrl.isNotEmpty()) { status.setOnClickListener(null); status.setTypeface(null, android.graphics.Typeface.NORMAL); addWhenLoaded = true; say(getString(R.string.reading)); web.loadUrl(nextUrl); nextUrl = "" } }
     }

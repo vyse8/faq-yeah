@@ -174,8 +174,9 @@ class ReaderActivity : Activity() {
         return android.graphics.RectF(at[0] / full.x.toFloat(), at[1] / full.y.toFloat(), (at[0] + v.width) / full.x.toFloat(), (at[1] + v.height) / full.y.toFloat())
     }
     private fun hide(b: android.graphics.Bitmap, r: android.graphics.RectF?) { if (r != null) android.graphics.Canvas(b).drawRect(r.left * b.width, r.top * b.height, r.right * b.width, r.bottom * b.height, android.graphics.Paint().apply { color = Color.BLACK }) }
-    fun read(b: android.graphics.Bitmap) { try { seen(Words.get(this).read(b).map { it.text }, null) } catch (e: Throwable) { seen(null, "The words on that screen couldn't be read.") } }
-    private fun seen(lines: List<String>?, problem: String?, auto: Boolean = false) { ui.post { send("seen", JSONObject().put("auto", auto).put("lines", org.json.JSONArray(lines.orEmpty())).put("error", problem ?: JSONObject.NULL)) } }
+    private var kept: android.graphics.Bitmap? = null
+    fun read(b: android.graphics.Bitmap) { kept = b; try { seen(Words.get(this).read(b).map { it.text }, null) } catch (e: Throwable) { seen(null, "The words on that screen couldn't be read.") } }
+    private fun seen(lines: List<String>?, problem: String?, auto: Boolean = false, again: Int = 0) { ui.post { send("seen", JSONObject().put("again", again).put("auto", auto).put("lines", org.json.JSONArray(lines.orEmpty())).put("error", problem ?: JSONObject.NULL)) } }
     private fun picture(bytes: ByteArray) {
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600)) })
@@ -283,6 +284,8 @@ class ReaderActivity : Activity() {
         @JavascriptInterface fun openGuide(url: String, game: String, list: Boolean) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game, list) } }
         @JavascriptInterface fun getUpdate() { ui.post { newer?.let { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.second))) } } } }
         @JavascriptInterface fun look() { ui.post { this@ReaderActivity.look() } }
+        /** Reads the last picture again at another size, when the first try did not settle it. */
+        @JavascriptInterface fun again(n: Int) = work.execute { val b = kept; val l = if (b == null) emptyList() else runCatching { Words.get(this@ReaderActivity).read(b, if (n == 1) 1280 else 640).map { it.text } }.getOrDefault(emptyList()); if (n >= 2) kept = null; seen(l, null, false, n) }
         @JavascriptInterface fun follow(on: Boolean) { ui.post { following = on; frame = null; said = null; again(2500) } }
         @JavascriptInterface fun share(text: String) { ui.post { runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) } } }
         @JavascriptInterface fun stopLooking() { ui.post { Eyes.close(this@ReaderActivity) } }

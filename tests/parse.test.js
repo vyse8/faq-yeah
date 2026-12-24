@@ -64,6 +64,11 @@ test('built guides are validated', () => {
 const SHOPS = [RULE, 'DAZIL SHOPS: [SH02]', RULE, '', 'The town in the desert has three shops, and the prices are fair. Come back', 'after the attack for a better selection.', '', '- Leather Vest, 100G', '- Iron Vest, 450G', '- Aquasol S, 10G', '',
   RULE, 'AVEH DESERT [WT05]', RULE, '', 'You wake up beside your machine. The desert is large but there is only one', 'way out of it.', '', '1. Walk east until you see the rocks.', '2. Talk to the old man twice.', '3. Buy the Iron Vest.', '', '[ ] Chest by the gate', '[ ] 200G under the bed', '',
   RULE, 'VERSION HISTORY', RULE, '', '1. Fixed the maps', '2. Open to corrections'].join('\n');
+test('finds chapters however a text guide draws its headings', () => {
+  const R = c => c.repeat(70), H = [t => `${R('=')}\n ${t.toUpperCase()}   [WT04]\n${R('=')}`, t => `+${R('-')}+\n|${(' ' + t).padEnd(70)}|\n+${R('-')}+`, t => `1.2 ${t}\n${'-'.repeat(t.length + 4)}`, t => `${R('*')}\n          *** ${t} ***\n${R('*')}`, t => `3. ${t.toUpperCase()}        (CST3)\n${R('=')}`, t => `[CST3] -- ${t} ${R('-').slice(20)}`, t => `${R('#')}\n##   ${t.toUpperCase().padEnd(60)}  ##\n${R('#')}`, t => `~~~~~~~~ ${t} ~~~~~~~~`];
+  for (const h of H) { const r = P.text(['The Castle', 'Snowy Tower'].map(t => h(t) + '\n\nWalk to the gate and wait for the guard to leave. Then go in and take the\nstairs on the left.').join('\n\n\n')); assert.deepEqual(titles(r).filter(t => t !== 'Start').map(t => t.replace(/^[\d.]+ /, '')), ['The Castle', 'Snowy Tower'], h('The Castle')); }
+  const map = P.text('Go in.\n\n+------------------------------+\n|   Shop  |   Inn   |   Gate   |\n|         |         |          |\n+------------------------------+\n\nLeave.'); assert.equal(map.length, 1, 'a map is not a heading'); assert.equal(map[0].blocks[1].kind, 'art');
+});
 test('only things to do become checkboxes', () => {
   const r = P.text(SHOPS), todo = s => s.blocks.filter(b => b.todo).map(b => b.text);
   assert.deepEqual(titles(r), ['Dazil Shops', 'Aveh Desert', 'Version History']); assert.equal(r[0].full, 'DAZIL SHOPS: [SH02]');
@@ -77,7 +82,7 @@ test('titles are tidied without losing meaning', () => {
 test('finds your place from what the game shows', () => {
   global.Parse = P; const L = require('../web/locate.js'), G = P.text(SAMPLE), at = (...q) => { const r = L.find(q, G, 0); return r.spots.length ? [r.sure, G[r.spots[0].s].title] : null; };
   assert.deepEqual(at('Tidal Cave'), [true, 'Tidal Cave']); assert.deepEqual(at('OldLampjaw', 'HP 120'), [true, 'Tidal Cave'], 'words run together'); assert.deepEqual(at('Thornbacl', 'Thornback'), [true, 'Mosswood'], 'a misread letter');
-  assert.deepEqual(L.find(['Old Lampjaw'], G, 0).spots[0].words, ['old', 'lampjaw']);
+  assert.deepEqual(L.find(['Old Lampjaw'], G, 0).spots[0].words, ['Old Lampjaw']);
   for (const q of [['HP 120/300', 'Attack', 'Item', 'Run'], ['Press Start'], ['The weather is nice today'], ['99'], []]) assert.equal(at(...q), null, q.join());
 });
 test('following along moves only on clear, nearby evidence', () => {

@@ -31,6 +31,9 @@
     <string name="saved_file">Saved %1$s. Tap Done to read.</string>
     <string name="downloading">Getting %1$s</string>
     <string name="save_failed">That could not be saved. Check your connection and try again.</string>
+    <string name="page_check">This site is checking that you are a person. Answer it, then save. If it keeps asking, use the menu to open the page in your own browser.</string>
+    <string name="page_list">This is the list of guides. Open one, then save it.</string>
+    <string name="saved_all">That was the last page. Tap Done to read.</string>
     <string name="page_empty">There is no guide text on this page yet. Wait for it to finish loading.</string>
     <string name="file_link">This link can only be saved from the page itself.</string>
 </resources>

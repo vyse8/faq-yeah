@@ -525,7 +525,7 @@ const sheet = (title, h) => { $('#toast').hidden = true; $('#shade').hidden = fa
 let looking = 0;
 const lookBusy = on => { clearTimeout(looking); const b = $('#where2'); b.classList.toggle('busy', on); if (on) b.lastElementChild.textContent = 'Looking'; else pill(); if (on) looking = setTimeout(() => lookBusy(false), 20000); };
 /* Following along by itself. Android looks only while told to, which is while a guide is open and this is turned on. */
-const canFollow = () => info.displays > 1 || info.split; let told = false, touched = 0, last = null; const fol = Locate.follower();
+let kept = null; const canFollow = () => info.displays > 1 || info.split; let told = false, touched = 0, last = null; const fol = Locate.follower();
 function tell(reading) { if (!N) return; const want = !!(S.set.eyesAuto && reading && canFollow() && G().id !== 'sample'); if (want !== told) N.follow(told = want); }
 function pill() { const b = $('#where2'), on = S.set.eyesAuto && canFollow() && G().id !== 'sample'; if (b.classList.contains('busy')) return; b.classList.toggle('auto', on && !!info.eyes); b.lastElementChild.textContent = !on ? 'Where am I?' : info.eyes ? 'Following' : 'Follow my game'; }
 const outcome = o => o.moved ? `Moved to "${o.moved}"` : o.spots.length ? `Unsure between ${o.spots.map(x => `"${x}"`).join(', ')}` : 'No match in the guide';
@@ -538,15 +538,18 @@ function whereAmI() {
   if (!S.eyes && !info.eyes) return sheet('Where am I?', `<p>FAQ Yeah can read the words on your game's screen and open the guide at that spot.</p><p class="note">Android will ask you to share your screen. FAQ Yeah only looks when you tap the button${S.set.eyesAuto ? ', and every few seconds while it follows your game' : ''}. It reads the picture on this device, and never saves or sends it.</p><p class="note">It works best when a place name, a boss or some dialogue is showing.</p><button class="btn" data-eyes>Continue</button>`);
   lookBusy(true); N.look();
 }
-const quoted = w => w.slice(0, 2).map(x => x[0].toUpperCase() + x.slice(1)).join(' ');
+const quoted = w => (w[0] || '').replace(/^./, c => c.toUpperCase());
 function seen_(d) {
   if (d.auto) {                         // a look it took by itself: say nothing unless the guide should move
     if (d.error || view !== 'guide' || !flows(G()) || !S.set.eyesAuto || !$('#shade').hidden || typingNow() || Date.now() - touched < 12000) return;
     const L = secs(), was = L[P().s].title, o = fol.add(d.lines, L, P().s); last = { lines: d.lines, was, spots: [], moved: o && L[o.s].title }; if (o) jumpTo(o, true); return;
   }
-  lookBusy(false); if (d.error) return toast(d.error);
-  const g = G(); if (!flows(g) || SRC[g.id] == null) return toast('Open a text guide first, then try again.');
-  const L = secs(), r = Locate.find(d.lines, L, P().s); last = { lines: d.lines, was: L[P().s].title, spots: r.sure ? [] : r.spots.map(o => L[o.s].title), moved: r.sure && L[r.spots[0].s].title };
+  if (d.error) { lookBusy(false); return toast(d.error); }
+  const g = G(); if (!flows(g) || SRC[g.id] == null) { lookBusy(false); return toast('Open a text guide first, then try again.'); }
+  const L = secs(), top = r => r.spots.length ? r.spots[0].v : r.read.length / 100, tries = d.again || 0; let r = Locate.find(d.lines, L, P().s); if (!tries) kept = null; r.lines = d.lines;
+  if (kept && top(kept) >= top(r) && !r.sure) r = kept;
+  if (!r.sure && tries < 2 && N.again) { kept = r; N.again(tries + 1); return; }          // look closer before giving up
+  d = { ...d, lines: r.lines }; kept = null; lookBusy(false); last = { lines: d.lines, was: L[P().s].title, spots: r.sure ? [] : r.spots.map(o => L[o.s].title), moved: r.sure && L[r.spots[0].s].title };
   if (r.sure) return jumpTo(r.spots[0]);
   if (r.spots.length) return sheet('Which one looks right?', `<div class="list">${r.spots.map(o => `<button class="row" data-spot="${o.s}.${o.n}"><span><b>${S.set.veil && !seen(o.s) ? 'Section ' + (o.s + 1) : esc(L[o.s].title)}</b><small>Section ${o.s + 1}, mentions ${esc(quoted(o.words))}</small></span>${svg('go')}</button>`).join('')}</div>`);
   const said = r.read.sort((a, b) => b.length - a.length)[0];

@@ -5,12 +5,30 @@
   const all = picks.flatMap(q => [...document.querySelectorAll(q)]).filter(e => len(e) > 200);
   // The first pick that holds most of the readable text wins, so a wrapper with menus does not.
   const big = Math.max(0, ...all.map(len)), root = all.find(e => len(e) >= big * .6) || document.body;
-  // The guide's own "next" link, if it stays on this site and in this guide's part of it.
+  const here = new URL(location.href); here.hash = '';
+  // Sites sometimes check that a person is there first. That page is not a guide, and only the person can answer it.
+  if (/^(just a moment|attention required|one moment|verify(ing)? you are|are you a robot)/i.test(document.title.trim()) || len(document.body) < 900 && document.querySelector('#challenge-form,#challenge-running,.cf-turnstile,.g-recaptcha,.h-captcha')) return JSON.stringify({ title: document.title.trim(), url: location.href, next: '', imgs: [], type: 'check' });
+  const gf = /(^|\.)gamefaqs\.gamespot\.com$/.test(here.hostname);
+  if (gf && /\/faqs\/?$/.test(here.pathname)) return JSON.stringify({ title: document.title.trim(), url: location.href, next: '', imgs: [], type: 'list' });
+
+  /* Which links belong to this same guide? */
+  const path = u => u.pathname.replace(/\/+$/, ''), own = path(here), dir = ((gf && own.match(/^\/[^/]+\/\d+-[^/]*\/faqs\/\d+/)) || [own.split('/').slice(0, 3).join('/')])[0];
+  const link = a => { try { const u = new URL(a.getAttribute('href'), here); u.hash = ''; return u.origin === here.origin && /^https?:$/.test(u.protocol) ? u : null; } catch { return null; } };
+  const same = u => path(u) + u.search === own + here.search, within = u => path(u) === dir || path(u).startsWith(dir + '/');
+  const close = u => { const p = path(u); let n = 0; while (n < p.length && p[n] === own[n]) n++; return within(u) || p === own || n >= 10 && n >= own.lastIndexOf('/') + 3; };
+  const links = [...document.querySelectorAll('a[href]')].map(a => ({ a, u: link(a), t: (a.textContent || '').replace(/\s+/g, ' ').trim() })).filter(x => x.u);
+  // A list of this guide's own pages. The app makes its own contents, so these are left out of what is saved.
+  const lists = [...document.querySelectorAll('ul,ol,nav,table,dl')].map(e => { const seen = new Set(), L = links.filter(x => e.contains(x.a) && within(x.u) && !/[?&](action|oldid|redlink|diff)=/.test(x.u.search) && !seen.has(path(x.u)) && seen.add(path(x.u))); return { e, L, chars: L.reduce((n, x) => n + x.t.length, 0) }; }).filter(x => x.L.length >= 3 && x.chars > len(x.e) * .6);
   const next = (() => {
-    const here = new URL(location.href), dir = here.pathname.split('/').slice(0, 3).join('/');
-    const L = [...document.querySelectorAll('link[rel=next],a[rel=next],a[href]')].filter(a => a.rel === 'next' || /^\W*(next( (page|section|chapter|part))?|continue)\W*$/i.test((a.textContent || a.title || '').trim()) || /^next/i.test(a.getAttribute('aria-label') || ''));
-    for (const a of L) { try { const u = new URL(a.getAttribute('href'), here); u.hash = ''; if (u.origin === here.origin && /^https?:$/.test(u.protocol) && u.pathname.startsWith(dir) && u.href !== here.href.replace(/#.*/, '')) return u.href; } catch {} }
-    return '';
+    for (const l of document.querySelectorAll('link[rel=next],a[rel=next]')) { const u = link(l); if (u && close(u) && !same(u)) return u.href; }
+    const said = links.filter(x => !same(x.u) && close(x.u));
+    // "Next", "Next page", "Next: The Castle", but not "Next guide"
+    const word = said.find(x => /^\W*(next|continue)\b/i.test(x.t || x.a.title || x.a.getAttribute('aria-label') || '') && x.t.length < 70 && !/^\W*next (game|guide|faq|post|article|topic|thread|review|video)\b/i.test(x.t)); if (word) return word.u.href;
+    // Wikis often write "The Village | The Castle >", with the arrow in or right after the link
+    const arrow = said.filter(x => within(x.u)).find(x => { const after = x.a.nextSibling && x.a.nextSibling.nodeType === 3 ? x.a.nextSibling.data : ''; return /[\u2192\u00bb\u203a\u25ba\u25b6>]\s*$/.test(x.t) || /^\s*[\u2192\u00bb\u203a\u25ba\u25b6>]/.test(after); }); if (arrow) return arrow.u.href;
+    // Otherwise the page after this one in the guide's own contents
+    const c = lists.sort((a, b) => b.L.length - a.L.length)[0]; if (!c) return '';
+    const i = c.L.findIndex(x => same(x.u)), n = i >= 0 ? c.L[i + 1] : own === dir ? c.L[0] : null; return n ? n.u.href : '';
   })();
   const out = { title: document.title.trim(), url: location.href, next, imgs: [] };
   if (/^image\//.test(document.contentType || '')) return JSON.stringify({ ...out, type: 'file' });
@@ -20,7 +38,7 @@
   const JUNK = /^(SCRIPT|STYLE|NOSCRIPT|IFRAME|NAV|FORM|BUTTON|INPUT|SELECT|TEXTAREA|SVG|VIDEO|AUDIO|CANVAS|OBJECT|EMBED|FOOTER|ASIDE|LINK|META|TEMPLATE)$/i;
   const NOISE = /(^|[\s_-])(ads?|advert\w*|sidebar|comments?|share|social|cookie\w*|newsletter|breadcrumbs?|editsection|navbox|related)([\s_-]|$)/i;
   o.forEach((e, i) => {
-    const k = c[i]; if (i && (JUNK.test(e.tagName) || NOISE.test((e.getAttribute('class') || '') + ' ' + e.id) || getComputedStyle(e).display === 'none')) { drop.push(k); return; }
+    const k = c[i]; if (i && (lists.some(x => x.e === e) || JUNK.test(e.tagName) || NOISE.test((e.getAttribute('class') || '') + ' ' + e.id) || getComputedStyle(e).display === 'none')) { drop.push(k); return; }
     let keep = {};
     if (e.tagName === 'IMG') {
       const lazy = e.getAttribute('data-src') || e.getAttribute('data-lazy-src') || e.getAttribute('data-original'), u = lazy || e.currentSrc || e.src, w = e.naturalWidth || +e.getAttribute('width') || 0;
