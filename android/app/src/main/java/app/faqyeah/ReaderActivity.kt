@@ -39,6 +39,8 @@ class ReaderActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private var typing = false
     private var keyboardUp = false
+    private val work = java.util.concurrent.Executors.newCachedThreadPool()
+    var library = Library(); private var books = listOf<Library.Book>()
     private var picker: ValueCallback<Array<Uri>>? = null
     private var saving: File? = null
     private var out: FileOutputStream? = null
@@ -63,6 +65,7 @@ class ReaderActivity : Activity() {
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; textZoom = 100; allowFileAccess = false; allowContentAccess = false; setSupportZoom(false) }
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                r.url.path.orEmpty().let { p -> if (p.startsWith("/assets/ra/")) return badge(p) }
                 val res = loader.shouldInterceptRequest(r.url)
                 if (res == null) return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), null)   // the reader itself never goes online
                 if (r.url.path.orEmpty().endsWith(".html")) res.responseHeaders = mapOf("Content-Security-Policy" to CSP)
@@ -88,12 +91,12 @@ class ReaderActivity : Activity() {
     override fun onStart() { super.onStart(); watcher.start() }
     override fun onPause() { web.evaluateJavascript("window.App&&App.flush&&App.flush()&&0", null); super.onPause() }
     override fun onStop() { watcher.stop(); super.onStop() }
-    override fun onResume() { super.onResume(); web.onResume(); send("inbox", null) }
+    override fun onResume() { super.onResume(); web.onResume(); send("info", info()); send("inbox", null) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); send("inbox", null) }
     override fun onDestroy() {
         (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displays)
         if (current === this) current = null
-        watcher.stop(); (web.parent as? FrameLayout)?.removeView(web); web.destroy(); super.onDestroy()
+        watcher.stop(); work.shutdownNow(); (web.parent as? FrameLayout)?.removeView(web); web.destroy(); super.onDestroy()
     }
 
     private val displays = object : DisplayManager.DisplayListener {
@@ -101,6 +104,17 @@ class ReaderActivity : Activity() {
         private fun changed() { focusRule(); send("info", info()) }
     }
     private fun info() = JSONObject().put("companion", screens() > 1).put("displays", screens()).put("version", BuildConfig.VERSION_NAME).put("raUser", prefs.getString("raUser", ""))
+        .put("esde", prefs.contains("esde")).put("usage", GameWatcher.usageAllowed(this)).put("lang", java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH))
+        .put("ai", prefs.getString("aiModel", "").orEmpty().isNotEmpty()).put("aiKind", prefs.getString("aiKind", "gemini")).put("aiModel", prefs.getString("aiModel", "")).put("aiBase", prefs.getString("aiBase", ""))
+    fun playing(game: String, via: String) = ui.post { send("game", JSONObject().put("name", game).put("via", via)) }
+
+    /** Achievement badges and box art, kept on the device after the first look. The names are digits, so nothing else can be asked for. */
+    private fun badge(path: String): WebResourceResponse {
+        val m = Regex("/assets/ra/(badge|art)/(\\d{1,9})").matchEntire(path); val none = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), null); if (m == null) return none
+        val (kind, id) = m.destructured; val f = File(File(cacheDir, "ra").apply { mkdirs() }, "$kind$id.png")
+        if (!f.exists()) runCatching { val b = Net.bytes("https://media.retroachievements.org/${if (kind == "art") "Images" else "Badge"}/$id.png", 4_000_000); val t = File(f.path + System.nanoTime()); t.writeBytes(b); t.renameTo(f) }.onFailure { return none }
+        return WebResourceResponse("image/png", null, f.inputStream())
+    }
 
     fun send(type: String, value: Any?) {
         val v = when (value) { null -> "null"; is JSONObject -> value.toString(); else -> JSONObject.quote(value.toString()) }
@@ -172,6 +186,9 @@ class ReaderActivity : Activity() {
             val clip = data?.clipData
             val uris = when { result != RESULT_OK || data == null -> null; clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }; else -> data.data?.let { arrayOf(it) } }
             picker?.onReceiveValue(uris); picker = null
+        } else if (code == ESDE) {
+            val u = data?.data; if (result != RESULT_OK || u == null) return
+            contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); prefs.edit().putString("esde", u.toString()).apply(); watcher.repeat(); send("info", info())
         } else if (code == SAVE) {
             val f = saving; val to = data?.data; saving = null; if (f == null) return
             if (result != RESULT_OK || to == null) { f.delete(); return }
@@ -195,6 +212,27 @@ class ReaderActivity : Activity() {
         @JavascriptInterface fun inbox(): String = Inbox.list(this@ReaderActivity)
         @JavascriptInterface fun inboxDone(name: String) = Inbox.done(this@ReaderActivity, name)
         @JavascriptInterface fun ra(user: String, key: String) { prefs.edit().putString("raUser", user).putString("raKey", key).apply(); watcher.signedIn() }
+        @JavascriptInterface fun achievements() { watcher.goals() }
+        @JavascriptInterface fun pickEsde() { ui.post { runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), ESDE) } } }
+        @JavascriptInterface fun usage() { ui.post { runCatching { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.onFailure { send("toast", "This device has no page for that permission.") } } }
+        @JavascriptInterface fun ai(kind: String, key: String, model: String, base: String) {
+            prefs.edit().putString("aiKind", kind.ifEmpty { "gemini" }).putString("aiModel", model).putString("aiBase", base).apply { if (kind.isEmpty()) remove("aiKey") else if (key.isNotEmpty() || base.isNotEmpty() && base != prefs.getString("aiBase", "")) putString("aiKey", key) }.apply()
+            ui.post { send("info", info()) }
+        }
+        @JavascriptInterface fun ask(id: Int, system: String, user: String) = work.execute {
+            val o = JSONObject().put("id", id)
+            try { o.put("text", Ai.ask(prefs.getString("aiKind", "gemini")!!, prefs.getString("aiKey", "").orEmpty(), prefs.getString("aiModel", "").orEmpty(), prefs.getString("aiBase", "").orEmpty(), system, user)) } catch (e: Exception) { o.put("error", if (e is Ai.Problem) e.message else "That did not work. Try again.") }
+            ui.post { send("answer", o) }
+        }
+        @JavascriptInterface fun lib(game: String) = work.execute {
+            val o = try { val b = library.find(game); books = b; Library.answer(game, b) } catch (e: Exception) { JSONObject().put("query", game).put("error", "Wikibooks could not be reached. The sites below may still work.") }
+            ui.post { send("lib", o) }
+        }
+        @JavascriptInterface fun libGet(title: String) = work.execute {
+            val b = books.firstOrNull { it.title == title } ?: return@execute
+            try { val page = library.get(b) { i, n -> ui.post { send("lib", JSONObject().put("query", title).put("step", "Getting page $i of $n")) } }; Inbox.page(this@ReaderActivity, page.put("game", title)); ui.post { send("lib", JSONObject().put("query", title).put("items", org.json.JSONArray())); send("inbox", null) } }
+            catch (e: Exception) { ui.post { send("lib", JSONObject().put("query", title).put("error", "The guidebook stopped partway. Check your connection and try again.")) } }
+        }
         @JavascriptInterface fun saveBegin(name: String) { saving = File(cacheDir, Regex("[^\\w.-]").replace(name, "_")); out = FileOutputStream(saving!!) }
         @JavascriptInterface fun saveChunk(b64: String) { out?.write(Base64.decode(b64, Base64.DEFAULT)) }
         @JavascriptInterface fun saveEnd() {
@@ -206,7 +244,7 @@ class ReaderActivity : Activity() {
     companion object {
         /** The open reader, if there is one. Cleared in onDestroy. */
         @SuppressLint("StaticFieldLeak") var current: ReaderActivity? = null; private set
-        private const val PICK = 1; private const val SAVE = 2
+        private const val PICK = 1; private const val SAVE = 2; private const val ESDE = 3
         private const val CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
 }

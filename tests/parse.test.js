@@ -51,3 +51,13 @@ test('game names match across ROM names and titles', () => {
   const n = [['Golden Sun - The Lost Age (USA)', 'Golden Sun 2'], ['Final Fantasy IV', 'Final Fantasy VI'], ['Mega Man 2', 'Mega Man'], ['Tetris', 'Zelda']];
   y.forEach(([a, b]) => assert.ok(P.sameGame(a, b), a)); n.forEach(([a, b]) => assert.ok(!P.sameGame(a, b), a));
 });
+
+test('ranking finds the step that answers a question', () => {
+  const S = P.text(SAMPLE), top = q => { const r = P.rank(q, S, 3)[0]; return r ? S[r.s].blocks[r.n].text : ''; };
+  assert.match(top('where do I get the moss key?'), /owl drops the Moss Key/); assert.match(top('how to beat Lampjaw'), /Old Lampjaw/); assert.match(top('lever order'), /lever/i);
+  assert.deepEqual(P.rank('where is the', S), []); assert.ok(P.rank('glass eye', S, 9, 0).every(r => r.s === 0), 'stays within reached sections');
+});
+test('built guides are validated', () => {
+  const r = P.json(JSON.stringify([{ title: 'A', blocks: [{ kind: 'step', text: 'Go.' }, { kind: 'script', text: 'x' }, { kind: 'img', text: '', src: 'https://x/y.png' }] }]));
+  assert.equal(r[0].blocks.length, 1);
+});

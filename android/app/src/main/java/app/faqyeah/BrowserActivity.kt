@@ -57,7 +57,7 @@ class BrowserActivity : Activity() {
             setOnEditorActionListener { v, id, e -> if (id == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { web.loadUrl(Logic.address(v.text.toString())); web.requestFocus(); (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0); true } else false }
         }
         web = WebView(this)
-        status = TextView(this).apply { textSize = 14f; setTextColor(-1); setBackgroundColor(0xFF12151B.toInt()); setPadding(px(14), px(10), px(14), px(10)); visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        status = TextView(this).apply { textSize = 14f; setTextColor(-1); setBackgroundColor(0xFF12151B.toInt()); setPadding(px(14), px(12), px(14), px(12)); visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         save = button(getString(R.string.save_page), R.string.save_page) { read() }.apply { setTypeface(typeface, android.graphics.Typeface.BOLD) }
         val top = LinearLayout(this).apply { setBackgroundColor(blue); gravity = Gravity.CENTER_VERTICAL
             addView(button("\u2039", R.string.back) { if (web.canGoBack()) web.goBack() else finish() }.apply { textSize = 28f }); addView(address, LinearLayout.LayoutParams(0, px(48), 1f)); addView(button("\u22EE", R.string.menu, ::menu).apply { textSize = 22f }) }
@@ -71,6 +71,11 @@ class BrowserActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.scheme !in listOf("http", "https")
             override fun onPageStarted(v: WebView, url: String, icon: android.graphics.Bitmap?) { if (!address.hasFocus()) address.setText(url); if (!saving) status.visibility = View.GONE }
+            override fun onPageFinished(v: WebView, url: String) {
+                if (addWhenLoaded) { addWhenLoaded = false; read(true); return }
+                // Light the button up when the page holds a real guide, so it is clear when there is something worth saving.
+                v.evaluateJavascript("(document.querySelector('pre')||{textContent:''}).textContent.length>1500||[...document.querySelectorAll('article,main,#mw-content-text,.entry-content,#faqwrap,#content')].some(e=>e.innerText.length>2500)") { if (!closed && !saving) save.setBackgroundColor(if (it == "true") getColor(R.color.hot) else 0) }
+            }
             override fun doUpdateVisitedHistory(v: WebView, url: String, reload: Boolean) { if (!address.hasFocus()) address.setText(url) }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = if (!r.isForMainFrame && blockAds && Logic.isAd(r.url.host)) WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), null) else null
         }
@@ -93,11 +98,12 @@ class BrowserActivity : Activity() {
     }.show()
 
     private fun say(text: String) = runOnUiThread { if (!closed) { status.text = text; status.visibility = View.VISIBLE } }
+    private var addWhenLoaded = false; private var nextUrl = ""
     private var saving = false
         set(v) { field = v; save.isEnabled = !v; save.alpha = if (v) .5f else 1f }
 
     /** Step one: take the readable part of the page on screen, then ask what to call it. */
-    fun read() {
+    fun read(joinNow: Boolean = false) {
         if (saving) return; saving = true; say(getString(R.string.reading))
         val agent = web.settings.userAgentString; val js = assets.open("extract.js").bufferedReader().readText()
         web.evaluateJavascript(js) { r ->
@@ -106,6 +112,7 @@ class BrowserActivity : Activity() {
                 o == null -> say(getString(R.string.save_failed))
                 o.getString("type") == "file" -> download(o.getString("url"), agent, URLUtil.guessFileName(o.getString("url"), null, null), null)
                 o.optString("body").replace(Regex("<[^>]*>|\\s"), "").length < 40 && o.getJSONArray("imgs").length() == 0 -> say(getString(R.string.page_empty))
+                joinNow && last != null && last!!.getString("type") == o.getString("type") -> store(o.put("into", last!!.getString("url")), agent, true)
                 else -> { status.visibility = View.GONE; ask(o, agent) }
             }
         }
@@ -142,9 +149,15 @@ class BrowserActivity : Activity() {
             }.isSuccess
             runOnUiThread {
                 if (closed) return@runOnUiThread; saving = false
-                if (ok) { if (joining) last!!.put("page", o.getString("url")) else last = JSONObject().put("url", o.getString("url")).put("page", o.getString("url")).put("type", o.getString("type")).put("game", o.getString("game")).put("name", o.getString("name")); say(getString(R.string.saved)) } else say(getString(R.string.save_failed))
+                if (ok) { if (joining) last!!.put("page", o.getString("url")) else last = JSONObject().put("url", o.getString("url")).put("page", o.getString("url")).put("type", o.getString("type")).put("game", o.getString("game")).put("name", o.getString("name")); offerNext(o.optString("next")) } else say(getString(R.string.save_failed))
             }
         }.start()
+    }
+    /** After saving a page, offer the next one. Each tap opens and saves a single page, just as reading on would. */
+    private fun offerNext(next: String) {
+        if (next.isEmpty()) { say(getString(R.string.saved_last)); return }
+        nextUrl = next; say(getString(R.string.saved_next)); status.setTypeface(null, android.graphics.Typeface.BOLD)
+        status.setOnClickListener { if (!saving && nextUrl.isNotEmpty()) { status.setOnClickListener(null); status.setTypeface(null, android.graphics.Typeface.NORMAL); addWhenLoaded = true; say(getString(R.string.reading)); web.loadUrl(nextUrl); nextUrl = "" } }
     }
     private fun download(url: String, agent: String, name: String, mime: String?) {
         if (!URLUtil.isNetworkUrl(url)) { say(getString(R.string.file_link)); return }
@@ -161,11 +174,7 @@ class BrowserActivity : Activity() {
         return h to h.inputStream
     }
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(16384); while (o.size() < max) { val n = read(b, 0, minOf(b.size, max - o.size())); if (n < 0) break; o.write(b, 0, n) }; return o.toByteArray() }
-    private fun picture(b: ByteArray): String? {
-        val head = String(b, 0, minOf(12, b.size), Charsets.ISO_8859_1)
-        val type = when { head.startsWith("\u0089PNG") -> "png"; head.startsWith("\u00ff\u00d8\u00ff") -> "jpeg"; head.startsWith("GIF8") -> "gif"; head.startsWith("RIFF") && head.endsWith("WEBP") -> "webp"; else -> return null }
-        return "data:image/$type;base64," + Base64.encodeToString(b, Base64.NO_WRAP)
-    }
+    private fun picture(b: ByteArray) = Logic.imageType(b)?.let { "data:image/$it;base64," + Base64.encodeToString(b, Base64.NO_WRAP) }
 
     companion object { fun open(c: Context, url: String, game: String) = c.startActivity(Intent(c, BrowserActivity::class.java).putExtra("url", url).putExtra("game", game)) }
 }

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <queries><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
 
@@ -9,7 +11,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${label}"
         android:resizeableActivity="true"
         android:supportsRtl="true"
         android:theme="@style/App"
@@ -52,5 +54,10 @@
                 <data android:mimeType="application/x-cbz" />
             </intent-filter>
         </activity>
+
+        <!-- Open to every app on purpose, so launchers can report the game. It only ever sets a name on screen. -->
+        <receiver android:name=".PlayingReceiver" android:exported="true" tools:ignore="ExportedReceiver">
+            <intent-filter><action android:name="app.faqyeah.PLAYING" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

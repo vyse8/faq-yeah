@@ -51,6 +51,35 @@ object Logic {
     private val ADS = setOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "amazon-adsystem.com", "taboola.com", "outbrain.com", "criteo.com", "criteo.net", "pubmatic.com", "rubiconproject.com", "openx.net", "adsafeprotected.com", "moatads.com", "casalemedia.com", "3lift.com", "sharethrough.com", "teads.tv", "adform.net", "smartadserver.com", "indexww.com", "media.net", "33across.com", "sovrn.com", "lijit.com", "gumgum.com", "connatix.com", "primis.tech", "adthrive.com", "mediavine.com")
     fun isAd(host: String?): Boolean { var h = host?.lowercase() ?: return false; while (true) { if (h in ADS) return true; val i = h.indexOf('.'); if (i < 0) return false; h = h.substring(i + 1) } }
 
+    /** The game ES-DE last started, or null once it ended. Reads the tail of ES-DE's own log. */
+    fun esde(log: String): String? {
+        val last = Regex("Scripting::fireEvent\\(\\): (game-start|game-end|startup|quit)\\b(.*)").findAll(log).lastOrNull() ?: return null
+        if (last.groupValues[1] != "game-start") return null
+        val q = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(last.groupValues[2]).map { it.groupValues[1].replace("\\\"", "\"") }.toList()
+        return (q.getOrNull(1)?.ifBlank { null } ?: q.getOrNull(0)?.substringAfterLast('/')?.substringBeforeLast('.'))?.ifBlank { null }
+    }
+    private val PLAYERS = Regex("retroarch|dolphin|ppsspp|citra|azahar|lime3ds|yuzu|eden|sudachi|citron|suyu|ryujinx|skyline|melonds|drastic|duckstation|aethersx2|nethersx2|pcsx|redream|flycast|mupen|m64|vita3k|winlator|gamenative|gamehub|cemu|epsxe|mgba|pizza.?boy|my.?boy|snes9x|\\bemu|emulat|es_?de|daijish|cocoon|iisu|pegasus|beacon|launcher|dig\\b|moonlight|steamlink|faqyeah", RegexOption.IGNORE_CASE)
+    /** Emulators and launchers count as games to Android, but their own name says nothing about what is being played. */
+    fun isPlayer(pkg: String, label: String) = PLAYERS.containsMatchIn(pkg) || PLAYERS.containsMatchIn(label)
+
+    /** The same game, allowing for case, punctuation, a leading "The" and roman numerals. Numbers must agree. */
+    fun sameTitle(a: String, b: String): Boolean {
+        val roman = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9")
+        fun key(s: String) = s.lowercase().replace(Regex("[(\\[][^)\\]]*[)\\]]|['\u2019]"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it !in setOf("the", "a", "an", "of", "and") }.map { roman[it] ?: it }.toSet()
+        val x = key(a); return x.isNotEmpty() && x == key(b)
+    }
+    fun imageType(b: ByteArray): String? {
+        val h = String(b, 0, minOf(12, b.size), Charsets.ISO_8859_1)
+        return when { h.startsWith("\u0089PNG") -> "png"; h.startsWith("\u00ff\u00d8\u00ff") -> "jpeg"; h.startsWith("GIF8") -> "gif"; h.startsWith("RIFF") && h.endsWith("WEBP") -> "webp"; else -> null }
+    }
+    /** RetroAchievements' answer, cut down to what the reader shows. */
+    fun goals(json: String): JSONObject {
+        val o = JSONObject(json); val a = o.optJSONObject("Achievements"); val list = mutableListOf<JSONObject>()
+        a?.keys()?.forEach { k -> list += a.getJSONObject(k) }
+        val out = org.json.JSONArray(); list.sortedBy { it.optInt("DisplayOrder") }.forEach { x -> out.put(JSONObject().put("id", x.optInt("ID")).put("t", x.optString("Title")).put("d", x.optString("Description")).put("p", x.optInt("Points")).put("b", x.optString("BadgeName")).put("type", if (x.isNull("type")) x.optString("Type").takeIf { !x.isNull("Type") }.orEmpty() else x.optString("type")).put("got", x.optString("DateEarned").let { it.isNotEmpty() && it != "null" })) }
+        return JSONObject().put("title", o.optString("Title")).put("box", Regex("/Images/(\\d+)\\.").find(o.optString("ImageBoxArt"))?.groupValues?.get(1).orEmpty()).put("list", out)
+    }
+
     /** One poll of RetroAchievements: the last game's ID and the location text. */
     fun profile(json: String): Pair<Int, String> { val o = JSONObject(json); return o.optInt("LastGameID") to (if (o.isNull("RichPresenceMsg")) "" else o.optString("RichPresenceMsg")) }
 }

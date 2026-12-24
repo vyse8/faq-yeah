@@ -21,7 +21,8 @@
     <string name="open_outside">Open in another browser</string>
     <string name="reading">Reading the page</string>
     <string name="getting_pictures">Getting picture %1$d of %2$d</string>
-    <string name="saved">Saved. Open the next page to add it, or tap Done to read.</string>
+    <string name="saved_last">Saved. Tap Done to read, or open another page to add it.</string>
+    <string name="saved_next">Saved. Tap here to add the next page.</string>
     <string name="saved_file">Saved %1$s. Tap Done to read.</string>
     <string name="downloading">Getting %1$s</string>
     <string name="save_failed">That could not be saved. Check your connection and try again.</string>

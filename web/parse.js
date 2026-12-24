@@ -142,6 +142,33 @@ const Parse = (() => {
     const small = x.size <= y.size ? x : y, big = small === x ? y : x, hit = [...small].filter(w => big.has(w)).length;
     return hit === small.size && (small.size > 1 || big.size === 1 || [...small][0].length > 5);
   }
-  return { text, html, match, sameGame };
+  // The blocks that best answer a query, best first. Rare words count for more, and near-misses such as plurals still count.
+  const COMMON = new Set('where what when who how why is are do does did can i you my me it this that get find go for with from have has need use there then any all be was were will should would could as if but not or so up out into your his her its they them their'.split(' '));
+  const stem = w => w.length > 4 ? w.replace(/(ies|es|s|ing|ed)$/, '') : w;
+  function rank(query, sections, max = 8, upto = Infinity) {
+    const q = [...new Set(words(query).filter(w => !COMMON.has(w)).map(stem))]; if (!q.length) return [];
+    const docs = []; sections.forEach((s, i) => { if (i > upto) return; const t = words(s.title).map(stem); s.blocks.forEach((b, n) => { if (b.text) docs.push({ s: i, n, w: words(b.text.slice(0, 4000)).map(stem), t }); }); });
+    const idf = {}; q.forEach(w => { const d = docs.filter(x => x.w.includes(w) || x.t.includes(w)).length; idf[w] = d ? Math.log(1 + docs.length / d) : 0; });
+    return docs.map(d => ({ s: d.s, n: d.n, v: q.reduce((a, w) => { const c = d.w.filter(x => x === w).length; return a + idf[w] * (c ? 1 + Math.min(c - 1, 3) * .2 : 0) + (d.t.includes(w) ? idf[w] * .5 : 0); }, 0) / (1 + d.w.length / 400) }))
+      .filter(d => d.v > 0).sort((a, b) => b.v - a.v).slice(0, max);
+  }
+  // Guides the app builds itself (spreadsheets, translations) are stored as sections already.
+  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && /^(step|art|img)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => ({ kind: b.kind, text: b.text, src: b.src })) }))); }
+  // A spreadsheet becomes one section per sheet, each holding its table. Takes the unzipped files as text.
+  function xlsx(files) {
+    const xml = s => new DOMParser().parseFromString(s, 'application/xml'), all = (d, t) => [...d.getElementsByTagNameNS('*', t)];
+    const shared = files['xl/sharedStrings.xml'] ? all(xml(files['xl/sharedStrings.xml']), 'si').map(x => all(x, 't').map(t => t.textContent).join('')) : [];
+    const rel = {}; all(xml(files['xl/_rels/workbook.xml.rels'] || '<a/>'), 'Relationship').forEach(r => rel[r.getAttribute('Id')] = r.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/'));
+    const col = r => [...r.replace(/\d/g, '')].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
+    return all(xml(files['xl/workbook.xml']), 'sheet').map(sh => {
+      const f = files[rel[sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]]; if (!f) return null;
+      const rows = all(xml(f), 'row').slice(0, 3000).map(r => { const o = []; all(r, 'c').forEach((c, i) => { const v = all(c, 'v')[0], t = c.getAttribute('t'), k = c.getAttribute('r') ? col(c.getAttribute('r')) : i; if (k > 60) return; o[k] = (t === 's' ? shared[+v?.textContent] : t === 'inlineStr' ? all(c, 't').map(x => x.textContent).join('') : t === 'b' ? (v?.textContent === '1' ? 'Yes' : 'No') : v?.textContent) || ''; }); return Array.from(o, x => clean(x || '')); }).filter(r => r.some(Boolean));
+      if (!rows.length) return null; const w = []; rows.forEach(r => r.forEach((c, i) => w[i] = Math.max(w[i] || 0, c.length)));
+      const line = r => r.map((c, i) => c.padEnd(w[i])).join('   ').trimEnd(), out = [];
+      for (let i = 0; i < rows.length; i += 60) out.push({ kind: 'art', text: rows.slice(i, i + 60).map(line).join('\n') });
+      return { title: sh.getAttribute('name') || 'Sheet', blocks: out };
+    }).filter(Boolean);
+  }
+  return { text, html, json, xlsx, match, sameGame, rank, words };
 })();
 if (typeof module !== 'undefined') module.exports = Parse;

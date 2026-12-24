@@ -25,5 +25,22 @@ class LogicTest {
         assertEquals("https://duckduckgo.com/?q=golden+sun+guide", Logic.address("golden sun guide"))
     }
     @Test fun ads() { assertTrue(Logic.isAd("a.b.doubleclick.net")); assertFalse(Logic.isAd("notdoubleclick.net")); assertFalse(Logic.isAd(null)) }
+    @Test fun esdeLog() {
+        val head = "Jul 28 15:16:07 Debug:  Scripting::fireEvent(): "
+        val start = head + "game-start \"/storage/x/ROMs/gba/Some Game (USA).zip\" \"Some Game\" \"gba\" \"Nintendo Game Boy Advance\"\n"
+        assertEquals("Some Game", Logic.esde(head + "game-select \"/a\" \"Other\" \"gba\" \"x\"\n" + start)); assertNull(Logic.esde(start + head + "game-end \"/a\" \"Some Game\" \"gba\" \"x\"\n"))
+        assertNull(Logic.esde(start + head + "startup \"\" \"\" \"\" \"\"\n")); assertEquals("Some Game (USA)", Logic.esde(start.replace("\"Some Game\"", "\"\""))); assertNull(Logic.esde("nothing"))
+    }
+    @Test fun emulatorsAreNotGames() { assertTrue(Logic.isPlayer("com.retroarch.aarch64", "RetroArch")); assertTrue(Logic.isPlayer("org.dolphinemu.dolphinemu", "Dolphin Emulator")); assertTrue(Logic.isPlayer("org.es_de.frontend", "ES-DE")); assertFalse(Logic.isPlayer("com.chucklefish.stardewvalley", "Stardew Valley")) }
+    @Test fun bookTitles() { assertTrue(Logic.sameTitle("The Some Game II", "some game 2")); assertFalse(Logic.sameTitle("Some Game", "Some Game 2")); assertFalse(Logic.sameTitle("Some Game Tactics", "Some Game")) }
+    @Test fun goalsList() {
+        val o = Logic.goals("""{"Title":"G","ImageBoxArt":"/Images/0123.png","Achievements":{"9":{"ID":9,"Title":"B","DisplayOrder":2,"BadgeName":"77","type":"missable"},"4":{"ID":4,"Title":"A","DisplayOrder":1,"type":null,"DateEarned":"2026-01-01 00:00:00"}}}""")
+        assertEquals("0123", o.getString("box")); val l = o.getJSONArray("list"); assertEquals("A", l.getJSONObject(0).getString("t")); assertTrue(l.getJSONObject(0).getBoolean("got")); assertEquals("missable", l.getJSONObject(1).getString("type")); assertFalse(l.getJSONObject(1).getBoolean("got"))
+        assertEquals(0, Logic.goals("""{"Title":"G","Achievements":[]}""").getJSONArray("list").length())
+    }
+    @Test fun answers() {
+        assertEquals("Go north.", Ai.gemini("""{"candidates":[{"content":{"parts":[{"text":"hm","thought":true},{"text":"Go north."}]}}]}""")); assertEquals("Hi", Ai.openai("""{"choices":[{"message":{"content":" Hi "}}]}"""))
+        assertThrows(Ai.Problem::class.java) { Ai.gemini("{}") }
+    }
     @Test fun achievementsProfile() { assertEquals(12 to "In a cave", Logic.profile("""{"LastGameID":12,"RichPresenceMsg":"In a cave"}""")); assertEquals(0 to "", Logic.profile("""{"RichPresenceMsg":null}""")) }
 }

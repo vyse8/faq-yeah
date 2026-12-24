@@ -5,7 +5,14 @@
   const all = picks.flatMap(q => [...document.querySelectorAll(q)]).filter(e => len(e) > 200);
   // The first pick that holds most of the readable text wins, so a wrapper with menus does not.
   const big = Math.max(0, ...all.map(len)), root = all.find(e => len(e) >= big * .6) || document.body;
-  const out = { title: document.title.trim(), url: location.href, imgs: [] };
+  // The guide's own "next" link, if it stays on this site and in this guide's part of it.
+  const next = (() => {
+    const here = new URL(location.href), dir = here.pathname.split('/').slice(0, 3).join('/');
+    const L = [...document.querySelectorAll('link[rel=next],a[rel=next],a[href]')].filter(a => a.rel === 'next' || /^\W*(next( (page|section|chapter|part))?|continue)\W*$/i.test((a.textContent || a.title || '').trim()) || /^next/i.test(a.getAttribute('aria-label') || ''));
+    for (const a of L) { try { const u = new URL(a.getAttribute('href'), here); u.hash = ''; if (u.origin === here.origin && /^https?:$/.test(u.protocol) && u.pathname.startsWith(dir) && u.href !== here.href.replace(/#.*/, '')) return u.href; } catch {} }
+    return '';
+  })();
+  const out = { title: document.title.trim(), url: location.href, next, imgs: [] };
   if (/^image\//.test(document.contentType || '')) return JSON.stringify({ ...out, type: 'file' });
   const pres = [...root.querySelectorAll('pre')].filter(p => !p.parentElement.closest('pre')), preLen = pres.reduce((a, p) => a + p.textContent.length, 0);
   if (preLen > 400 && preLen > len(root) * .6) return JSON.stringify({ ...out, type: 'text', body: pres.map(p => p.textContent).join('\n\n') });

@@ -19,10 +19,14 @@ jobs:
       - run: node --test tests/*.test.js
       - run: pip install playwright && playwright install --with-deps chromium
       - run: python tests/ui.py
+      # A commit message containing [live] asks Wikibooks a few real questions, to check nothing there has changed.
+      - if: contains(github.event.head_commit.message, '[live]')
+        run: python tests/live.py
 
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env: { SIGNING_KEY: '${{ secrets.SIGNING_KEY }}' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -31,6 +35,9 @@ jobs:
       - run: ./gradlew testDebugUnitTest lintPreview assemblePreview --stacktrace
         working-directory: android
       - run: mkdir -p dist && cp android/app/build/outputs/apk/preview/app-preview.apk dist/FAQ-Yeah-preview.apk
+      # With the SIGNING_KEY secret in place, tagged builds also produce the real app.
+      - if: startsWith(github.ref, 'refs/tags/v') && env.SIGNING_KEY != ''
+        run: cd android && ./gradlew assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../dist/FAQ-Yeah.apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: dist }
 

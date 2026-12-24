@@ -8,7 +8,8 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.0"
+        versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.startsWith("v") }?.removePrefix("v") ?: "0.2.0"
+        manifestPlaceholders["label"] = "FAQ Yeah"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -16,10 +17,16 @@ android {
         // Previews use their own app ID. A real release needs a private key that never enters this repo.
         create("preview") { storeFile = file("../preview.keystore"); storePassword = "android"; keyAlias = "preview"; keyPassword = "android" }
     }
+    // The private key arrives as one GitHub secret, "password:base64 of the keystore", and is never written to the repo.
+    val secret = System.getenv("SIGNING_KEY").orEmpty().trim()
+    if (secret.contains(':')) signingConfigs.create("private") {
+        val file = layout.buildDirectory.file("private.p12").get().asFile; file.parentFile.mkdirs(); file.writeBytes(java.util.Base64.getMimeDecoder().decode(secret.substringAfter(':')))
+        storeFile = file; storePassword = secret.substringBefore(':'); keyAlias = "faqyeah"; keyPassword = secret.substringBefore(':'); storeType = "pkcs12"
+    }
     buildTypes {
-        release { isMinifyEnabled = false }
-        create("preview") { initWith(getByName("release")); applicationIdSuffix = ".preview"; versionNameSuffix = "-preview"; signingConfig = signingConfigs.getByName("preview") }
-        debug { applicationIdSuffix = ".debug" }
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("private") }
+        create("preview") { initWith(getByName("release")); applicationIdSuffix = ".preview"; manifestPlaceholders["label"] = "FAQ Yeah Preview"; signingConfig = signingConfigs.getByName("preview") }
+        debug { applicationIdSuffix = ".debug"; manifestPlaceholders["label"] = "FAQ Yeah Debug" }
     }
     buildFeatures { buildConfig = true }
     sourceSets["main"].assets.srcDir("../../web")      // the reader is the same code as the web version

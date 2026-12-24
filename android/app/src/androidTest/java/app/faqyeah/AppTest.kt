@@ -41,7 +41,12 @@ class AppTest {
     private val section get() = js("document.querySelector('#where b').textContent")
     private val screens get() = app.getSystemService(DisplayManager::class.java).displays
 
-    private fun open() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("reader starts") { ReaderActivity.current != null && js("!!window.App") == "true" }; js("App.ready.then(()=>window.up=1)&&0"); until("library loads") { js("window.up") == "1" } }
+    private fun open() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("reader starts") { ReaderActivity.current != null && js("!!window.App") == "true" }; js("App.ready.then(()=>window.up=1)&&0"); until("library loads") { js("window.up") == "1" }; js("App.act('back')") }
+    /** A tiny web server on this device. */
+    private fun serve(answer: (String, String) -> Pair<String, ByteArray>): ServerSocket = ServerSocket(0).also { srv -> Thread { runCatching { while (true) { val c = srv.accept(); Thread { runCatching { c.use {
+        val r = c.getInputStream().buffered(); fun line(): String { val b = StringBuilder(); while (true) { val x = r.read(); if (x < 0 || x == 10) break; if (x != 13) b.append(x.toChar()) }; return b.toString() }
+        val first = line(); var len = 0; while (true) { val h = line(); if (h.isEmpty()) break; if (h.startsWith("Content-Length:", true)) len = h.substringAfter(':').trim().toInt() }; val body = ByteArray(len); var at = 0; while (at < len) { val n = r.read(body, at, len - at); if (n < 0) break; at += n }
+        val (type, out) = answer(first.split(' ')[1], String(body)); c.getOutputStream().run { write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${out.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(out); flush() } } } }.start() } } }.start() }
     private fun close() { ReaderActivity.current?.let { a -> main { a.finishAndRemoveTask() }; until("reader closes") { ReaderActivity.current == null } } }
     private fun shot(name: String, a: Activity = ReaderActivity.current!!) {
         Thread.sleep(700); val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val l = CountDownLatch(1)
@@ -101,6 +106,38 @@ class AppTest {
             main { b.store(o.put("game", "Paper Kingdom").put("name", "Castle"), "test", false) }; until("page is stored") { Inbox.list(app).contains("page") }; main { b.finish() }
         }
         until("guide opens with its picture") { js("!!document.querySelector('.pic img')&&document.querySelector('.pic img').src.startsWith('data:image/png')") == "true" }; assertEquals("Castle", section); shot("saved-page")
+    }
+
+    @Test fun firstRunSaysWhatToDo() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("games view") { js("!!document.querySelector('#gname')") == "true" || js("!!document.querySelector('.st,#view.main')") == "true" }; shot("start") }
+
+    @Test fun aLauncherCanSayWhatIsPlaying() {
+        page("Launcher Quest", two); page("Something Else", two); open(); until("imports") { Inbox.list(app) == "[]" }
+        app.sendBroadcast(Intent("app.faqyeah.PLAYING").setPackage(app.packageName).putExtra("game", "Launcher Quest (USA).zip")); until("switches") { js("App.playing") == "Launcher Quest" }
+    }
+
+    @Test fun fetchesAWholeFreeGuidebook() {
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        serve { path, _ -> val p = java.net.URLDecoder.decode(path, "UTF-8"); asked += p
+            "application/json" to when {
+                "list=search" in p -> """{"query":{"search":[{"title":"Book Quest/Bosses"},{"title":"Book Quest"},{"title":"Book Quest 2"}]}}"""
+                "list=allpages" in p -> """{"query":{"allpages":[{"title":"Book Quest"},{"title":"Book Quest 2"},{"title":"Book Quest/Bosses"},{"title":"Book Quest/Arrival"},{"title":"Book Quest/Print version"}]}}"""
+                "prop=links" in p -> """{"parse":{"links":[{"title":"Book Quest/Arrival"},{"title":"Book Quest/Bosses"}]}}"""
+                else -> org.json.JSONObject().put("parse", org.json.JSONObject().put("text", "<p>Page about ${p.substringAfterLast("page=")}.</p>")).toString()
+            }.toByteArray()
+        }.use { srv ->
+            open(); main { ReaderActivity.current!!.library = Library("http://127.0.0.1:${srv.localPort}") }
+            js("Native.lib('Book Quest')"); until("search answers") { asked.any { "list=allpages" in it } }; Thread.sleep(1500); js("Native.libGet('Book Quest')")
+            until("the book opens") { js("App.playing") == "Book Quest" }; js("App.act('back')||0"); assertEquals("in reading order", "Arrival", js("(App.act('next'),document.querySelector('#where b').textContent)")); assertFalse(asked.any { "page=Book Quest/Print" in it || "page=Book Quest 2" in it })
+        }
+    }
+
+    @Test fun asksTheChosenService() {
+        var sent = ""
+        serve { _, body -> sent = body; "application/json" to """{"choices":[{"message":{"content":"Take it from the vault [1]."}}]}""".toByteArray() }.use { srv ->
+            page("Ask Quest", two); open(); until("import") { js("App.playing") == "Ask Quest" && Inbox.list(app) == "[]" }
+            js("Native.ai('openai','k','test-model','http://127.0.0.1:${srv.localPort}/v1')"); until("set up") { js("(document.querySelector('#rail [data-v=find]').click(),!!document.querySelector('#ask'))") == "true" }
+            js("(document.querySelector('#q').value='where is the key',document.querySelector('#ask').click())"); until("answer") { js("!!document.querySelector('.cite')") == "true" }; assertTrue(sent.contains("Take the key")); assertTrue(sent.contains("test-model")); shot("ask")
+        }
     }
 
     @Test fun opensASharedPdf() {
