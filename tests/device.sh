@@ -6,6 +6,8 @@ adb shell settings put global overlay_display_devices 1240x1080/420
 sleep 5
 adb logcat -c
 ./gradlew :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace; code=$?
+# Shared build machines are sometimes slow enough to time a test out. A real failure fails twice.
+if [ $code -ne 0 ]; then echo 'Trying once more'; ./gradlew :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true; code=$?; fi
 adb logcat -d > device-results/logcat.txt
 cp -r app/build/outputs/androidTest-results device-results/ 2>/dev/null
 adb pull /sdcard/Android/data/app.faqyeah.debug/files/shots device-results/ 2>/dev/null

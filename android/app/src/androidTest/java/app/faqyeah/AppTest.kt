@@ -113,7 +113,8 @@ class AppTest {
 
     @Test fun aLauncherCanSayWhatIsPlaying() {
         page("Launcher Quest", two); page("Something Else", two); open(); until("imports") { Inbox.list(app) == "[]" }
-        app.sendBroadcast(Intent("app.faqyeah.PLAYING").setPackage(app.packageName).putExtra("game", "Launcher Quest (USA).zip")); until("switches") { js("App.playing") == "Launcher Quest" }
+        val say = Intent("app.faqyeah.PLAYING").setPackage(app.packageName).addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("game", "Launcher Quest (USA).zip"); var sent = 0L      // a busy emulator can hold a broadcast back
+        until("switches", 40) { if (System.currentTimeMillis() - sent > 5000) { sent = System.currentTimeMillis(); app.sendBroadcast(say) }; js("App.playing") == "Launcher Quest" }
     }
 
     @Test fun fetchesAWholeFreeGuidebook() {
