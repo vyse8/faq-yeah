@@ -23,7 +23,7 @@ async def main():
             await g.evaluate("c=>App.covers(c)", covers); await g.evaluate("document.querySelector('#toast').hidden=true"); return g
         async def shot(g, n): await g.evaluate("document.querySelector('#toast').hidden=true"); await g.wait_for_timeout(150); await g.screenshot(path=str(OUT / f'{n}.png'))
         t = await app(478, 415); await t.evaluate("document.querySelector('#body').scrollTop=0"); await shot(t, 'read'); await t.click('#aa'); await t.click('#menu [data-set=step][data-val=true]'); await t.click('#menudone'); await shot(t, 'step'); await t.evaluate("App.act('mode')")
-        await t.evaluate("App.fromNative('seen',{lines:['Old Lampjaw'],error:null})"); await t.wait_for_timeout(150); await t.screenshot(path=str(OUT / 'where.png'))
+        await t.evaluate("App.fromNative('seen',{lines:['Old Lampjaw'],error:null})"); await t.wait_for_timeout(150); await t.screenshot(path=str(OUT / 'where.png')); await t.click('#toast button')
         await t.evaluate("App.go('games')"); await t.evaluate("App.fromNative('game',{name:'Lanternfall',via:'RetroArch'})"); await t.evaluate("App.go('games')"); await shot(t, 'home')
         await t.evaluate("App.fromNative('info',{raUser:'you',ai:true})"); await t.evaluate("App.open([...document.querySelectorAll('.game>button')].find(b=>b.textContent.includes('Lanternfall')).dataset.open)"); await t.click('#next'); await t.click('#next'); await t.evaluate("App.go('find')"); await t.fill('#q', 'Where do I get the Moss Key?'); await t.click('#ask')
         call = await t.evaluate("calls.filter(c=>c[0]==='ask').pop()"); n = next(x.split(']')[0] for x in call[3].split('\n\n[')[1:] if 'owl drops' in x)      # cite the step that really says it

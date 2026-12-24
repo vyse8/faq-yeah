@@ -52,7 +52,7 @@ const Locate = (() => {
       if (!v) return null; const t = sections[d.i].title, step = d.i - from;
       if (Parse.REF.test(t) || /\b(list|index|enem(y|ies)|bestiary|shops?|weapons|armou?r|items|secrets|tables?|stats)\b/i.test(t)) v *= .55;      // a place in the story beats a mention in a table
       v /= 1 + .15 * Math.max(0, d.size / x.avg - 1); v *= step >= 0 && step <= 3 ? 1.2 : step < 0 ? .95 : 1;
-      const p = [...own].sort((a, b) => b[1] - a[1] || a[0].n - b[0].n)[0]; return { s: d.i, n: p ? Math.max(0, p[0].n) : 0, v, words: hit.sort((a, b) => b[1] - a[1]).slice(0, 3).map(h => h[0]) };
+      const p = [...own].sort((a, b) => b[1] - a[1] || a[0].n - b[0].n)[0]; return { s: d.i, n: p ? Math.max(0, p[0].n) : 0, v, words: hit.slice().sort((a, b) => b[1] - a[1]).slice(0, 2).sort((a, b) => hit.indexOf(a) - hit.indexOf(b)).map(h => h[0]) };      // the telling words, in the order the game shows them
     }).filter(Boolean).sort((a, b) => b.v - a.v);
     // Guides often return to a place under the same heading. Those are one answer: the visit that comes next.
     for (let k = 0; k < out.length; k++) { const same = out.filter(o => o !== out[k] && sections[o.s].title === sections[out[k].s].title && o.v > out[k].v * .7); if (!same.length) continue;
