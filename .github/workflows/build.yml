@@ -70,5 +70,9 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with: { name: apk, path: dist }
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.apk --prerelease --title "FAQ Yeah $GITHUB_REF_NAME" --notes-file RELEASE.md
+      # Publishing a release on GitHub creates the tag, which starts this. A tag pushed from git works too.
+      - run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "FAQ Yeah $GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" dist/*.apk --clobber
+          gh release edit "$GITHUB_REF_NAME" --prerelease --notes-file RELEASE.md
         env: { GH_TOKEN: '${{ github.token }}' }
