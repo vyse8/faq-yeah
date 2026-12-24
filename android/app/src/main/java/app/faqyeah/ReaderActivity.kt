@@ -143,11 +143,11 @@ class ReaderActivity : Activity() {
     private fun fromPad(e: KeyEvent) = KeyEvent.isGamepadButton(e.keyCode) || e.isFromSource(InputDevice.SOURCE_GAMEPAD) || e.isFromSource(InputDevice.SOURCE_JOYSTICK)
     private fun act(a: String) = web.evaluateJavascript("window.App&&App.act('$a')", null)
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        val a = if (!fromPad(e)) null else when (e.keyCode) {
+        val a = (if (!fromPad(e)) null else when (e.keyCode) {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> "ok"; KeyEvent.KEYCODE_BUTTON_B -> "back"; KeyEvent.KEYCODE_BUTTON_X -> "mode"; KeyEvent.KEYCODE_BUTTON_Y -> "maps"
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_DPAD_LEFT -> "prev"; KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_DPAD_RIGHT -> "next"
             KeyEvent.KEYCODE_DPAD_UP -> "up"; KeyEvent.KEYCODE_DPAD_DOWN -> "down"; else -> null
-        } ?: return super.dispatchKeyEvent(e)
+        }) ?: return super.dispatchKeyEvent(e)
         if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || a == "up" || a == "down")) act(a)
         return true
     }
