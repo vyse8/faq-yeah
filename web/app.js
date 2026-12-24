@@ -1,5 +1,5 @@
 // FAQ Yeah reader. Plain script, no build step. Android talks to it through window.Native and App.fromNative.
-const App = (() => {
+window.App = (() => {          // on window, because Android looks for it there
 const $ = q => document.querySelector(q), $$ = q => document.querySelectorAll(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const N = window.Native || null, info = N ? JSON.parse(N.info()) : { companion: false };

@@ -2,7 +2,7 @@
 
 Game guides beside your game. Free, with no account, no ads and no tracking. Built for dual-screen Android handhelds such as the AYN Thor, and at home on foldables and phones.
 
-**Get it:** the latest preview APK is on the [Releases page](https://github.com/vyse8/faq-yeah/releases). Android 8 or later.
+**Get it:** the latest preview APK is on the [Releases page](https://github.com/vyse8/faq-yeah/releases). Android 8 or later, with Android System WebView 86 or newer.
 
 ## What it does
 

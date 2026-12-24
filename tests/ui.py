@@ -106,6 +106,7 @@ async def main():
         r = await ex(f'<title>G</title><nav>{long}</nav><div id=faqwrap><pre>{long}\n  +--+\n  |  |</pre><pre>{long}</pre></div><footer>{long}</footer>'); check('plain text guide page', r['type'] == 'text' and '|  |' in r['body'] and r['body'].count('Walk') == 24)
         r = await ex(f'<title>W</title><div id=content>{long}<div id="mw-content-text"><h2>Area<span class="mw-editsection">[edit]</span></h2><p onclick="x()">{long}</p><img src="https://example.invalid/m.png" width=300><img src="https://example.invalid/i.gif" width=16><script>1</script><div class="ads">Buy</div><div style="display:none">hidden</div></div></div>')
         check('wiki page', r['type'] == 'html' and r['imgs'] == ['https://example.invalid/m.png'] and 'faq-img:0' in r['body'] and not any(x in r['body'] for x in ['onclick', 'edit]', 'script', 'Buy', 'hidden']), r)
+        o = await b.new_page(); await o.add_init_script('delete Element.prototype.replaceChildren'); await o.goto(base); check('an outdated WebView gets told what to do', 'Android System WebView' in await o.inner_text('body')); await o.close()
         check('no page errors', not errs, errs); await b.close()
     print(f'{ok} checks passed')
 asyncio.run(main())
