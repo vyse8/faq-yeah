@@ -42,7 +42,7 @@ class AppTest {
     private val screens get() = app.getSystemService(DisplayManager::class.java).displays
 
     private fun open() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("reader starts") { ReaderActivity.current != null && js("!!window.App") == "true" }; js("App.ready.then(()=>window.up=1)&&0"); until("library loads") { js("window.up") == "1" }}
-    private fun sample() { js("App.open('sample')&&0"); until("sample opens") { js("App.view+App.playing") == "guideSaltlight" } }
+    private fun sample() { js("App.open('sample',{s:0})&&0"); until("sample opens") { js("App.view+App.playing") == "guideSaltlight" } }
     /** A tiny web server on this device. */
     private fun serve(answer: (String, String) -> Pair<String, ByteArray>): ServerSocket = ServerSocket(0).also { srv -> Thread { runCatching { while (true) { val c = srv.accept(); Thread { runCatching { c.use {
         val r = c.getInputStream().buffered(); fun line(): String { val b = StringBuilder(); while (true) { val x = r.read(); if (x < 0 || x == 10) break; if (x != 13) b.append(x.toChar()) }; return b.toString() }
@@ -60,7 +60,7 @@ class AppTest {
     @Before fun setUp() { app.prefs.edit().clear().commit(); Inbox.dir(app).listFiles()?.forEach { it.delete() } }
     @After fun tearDown() { runCatching { close() } }
 
-    @Test fun opensOffline() { open(); assertEquals("true", js("App.native")); assertEquals("Saltlight Harbor", section); assertEquals("true", js("document.fonts.check('16px Overpass')")); sample(); shot("reader") }
+    @Test fun opensOffline() { open(); assertEquals("true", js("App.native")); assertEquals("true", js("document.fonts.check('16px Overpass')")); sample(); assertEquals("Saltlight Harbor", section); shot("reader") }
 
     @Test fun progressSurvivesRestart() {
         open(); page("Restart Quest", two); main { ReaderActivity.current!!.send("inbox", null) }; until("import") { js("App.playing") == "Restart Quest" && Inbox.list(app) == "[]" }
