@@ -6,7 +6,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-3a6cf4?style=for-the-badge" alt="GPL-3.0"></a>
 </p>
 
-**Stop alt-tabbing to a wall of text.** FAQ Yeah puts the walkthrough on your second screen, keeps your place, and turns the page when the game does. It's free, with no account, ads or tracking. Every feature is included.
+**The game guide that knows where you are.** Lost? Tap **Where am I?** FAQ Yeah reads the names and dialogue on your game's screen and opens the walkthrough at that spot. It's free, with no account, ads or tracking. Every feature is included.
+
+<p align="center"><img src="docs/where.png" alt="The guide has jumped to the boss that is on the game's screen" width="62%"></p>
 
 Built for the AYN Thor and other dual-screen Android handhelds. Great on foldables. Works on any Android phone or tablet.
 
@@ -35,9 +37,15 @@ Built for the AYN Thor and other dual-screen Android handhelds. Great on foldabl
 2. Open it, and allow your browser to install apps if asked.
 3. Type what you're playing.
 
-Needs Android 8 or later with an up-to-date Android System WebView. FAQ Yeah is in preview, so save a backup now and then from Settings.
+Needs a 64-bit device with Android 8 or later with an up-to-date Android System WebView. FAQ Yeah is in preview, so save a backup now and then from Settings.
 
 ## Why you'll like it
+
+**Where am I?**
+- Works with any emulator, Android game or streamed game that shows English text on the main screen. No plugins or modified emulators.
+- Reads pixel fonts, forgives misread letters, and asks you when two places fit.
+- Runs entirely on your device. The picture is never saved or sent, and it only looks when you tap.
+- One screen? Share a screenshot to **Where am I?**, or use split screen.
 
 **Guides in seconds**
 - Start typing and pick your game from tens of thousands of titles.
@@ -93,7 +101,7 @@ Preview builds use the package `app.faqyeah.preview`.
 
 ## Your data stays yours
 
-Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, box art, RetroAchievements, checking for updates, and the AI service you set up. The list of guides is built in, so finding one tells nobody what you play. To show a cover, it asks libretro's library on GitHub for that picture. If the game isn't in its built-in list, it looks up the name on Wikipedia. You can turn covers off in Settings. Keys you enter are sent only to the service they belong to.
+Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, box art, RetroAchievements, checking for updates, and the AI service you set up. The list of guides is built in, so finding one tells nobody what you play. To show a cover, it asks libretro's library on GitHub for that picture. If the game isn't in its built-in list, it looks up the name on Wikipedia. You can turn covers off in Settings. Keys you enter are sent only to the service they belong to. **Where am I?** works offline, and Android shows a sign for as long as you allow it.
 
 ## Guides belong to their authors
 
@@ -116,7 +124,7 @@ cd android && ./gradlew assemblePreview testDebugUnitTest        # the app
 python3 tests/shots.py                                           # the pictures on this page
 ```
 
-Every push also runs on Android 12, 13 and 15 emulators with a simulated second screen. `android/preview.keystore` is a public, throwaway key used only for preview builds. Bundled libraries and fonts are listed in `web/vendor/README.md`.
+Every push also runs on Android 12, 13 and 15 emulators with a simulated second screen. `android/preview.keystore` is a public, throwaway key used only for preview builds. Bundled libraries, fonts and models are listed in `web/vendor/README.md` and `android/app/src/main/ocr/README.md`.
 
 </details>
 

@@ -521,7 +521,7 @@ async function inbox() {                // pages saved in the browser and files 
 }
 
 /* ---------- where am I? ---------- */
-const sheet = (title, h) => { $('#shade').hidden = false; $('#menu').innerHTML = `<div class="head2"><h2>${title}</h2><button class="btn plain sm" id="menudone">Close</button></div><div class="pick2">${h}</div>`; };
+const sheet = (title, h) => { $('#toast').hidden = true; $('#shade').hidden = false; $('#menu').innerHTML = `<div class="head2"><h2>${title}</h2><button class="btn plain sm" id="menudone">Close</button></div><div class="pick2">${h}</div>`; };
 let looking = 0;
 const lookBusy = on => { clearTimeout(looking); const b = $('#where2'); b.classList.toggle('busy', on); b.lastElementChild.textContent = on ? 'Looking' : 'Where am I?'; if (on) looking = setTimeout(() => lookBusy(false), 20000); };
 const shotPick = `<label class="btn soft file"><input type="file" id="shot" accept="image/*">Use a screenshot</label>`;
@@ -543,7 +543,7 @@ function seen_(d) {
 function jumpTo(o) {
   const p = P(), was = p.s, y = p.y, here = p.here, L = secs(); menu(false); hl = ''; S.set.raw = false; go(o.s); P().here = key(o.s, o.n); redraw();
   const t = $(`#body [data-n="${o.n}"],#body [data-art="${o.s}.${o.n}"]`); if (t) t.scrollIntoView({ block: 'center' }); save();
-  toast(`${o.words ? 'Saw ' + quoted(o.words) + '. ' : ''}You're in ${L[o.s].title}.`, () => { go(was, y); P().here = here; redraw(); });
+  const saw = o.words && !Parse.words(o.words.slice(0, 2).join(' ')).every(w => Parse.words(L[o.s].title).includes(w)) ? 'Saw ' + quoted(o.words) + '. ' : ''; toast(`${saw}You're in ${L[o.s].title}.`, () => { go(was, y); P().here = here; redraw(); });
 }
 $('#where2').onclick = whereAmI;
 
