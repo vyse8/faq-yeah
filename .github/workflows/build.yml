@@ -3,7 +3,6 @@ on:
   push: { branches: [main], tags: ['v*'] }
   pull_request:
   workflow_dispatch:
-    inputs: { shots: { description: Print device screenshots in the log, type: boolean, default: false } }
 permissions: { contents: read }
 concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
 
@@ -57,7 +56,7 @@ jobs:
           disable-animations: true
           working-directory: android
           script: bash ../tests/device.sh
-        env: { SHOTS: '${{ inputs.shots }}' }
+        env: { SHOTS: "${{ contains(github.event.head_commit.message, '[shots]') }}" }
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'device-${{ matrix.api }}', path: android/device-results }

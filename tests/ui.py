@@ -76,7 +76,7 @@ async def main():
         await t.fill('#rauser', 'someone'); await t.fill('#rakey', 'k'); await t.click('#rasave'); check('RetroAchievements details go to Android', await t.evaluate("calls.some(c=>c[0]==='ra'&&c[1]==='someone')")); check('and the key is not kept on the page', await t.input_value('#rakey') == '')
 
         await t.evaluate("App.flush()"); await t.reload(); await t.evaluate('App.ready'); check('progress and place survive a restart', await t.evaluate('App.playing') == 'Deep Quest' and await title(t) != 'Saltlight Harbor')
-        early = await t.context.new_page(); await early.add_init_script(STUB); await early.goto(base, wait_until='commit'); await early.evaluate("window.App && App.flush()"); await early.evaluate('App.ready'); check('an early pause cannot wipe the library', await early.evaluate('App.playing') == 'Deep Quest'); await early.close()
+        early = await t.context.new_page(); await early.add_init_script(STUB); await early.goto(base, wait_until='commit'); await early.evaluate("window.App && App.flush()"); await early.wait_for_function('!!window.App'); await early.evaluate('App.ready'); check('an early pause cannot wipe the library', await early.evaluate('App.playing') == 'Deep Quest'); await early.close()
 
         # a phone with the demo
         f = await page(390, 780); await shot(f, 'phone')
