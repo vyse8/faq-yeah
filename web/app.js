@@ -437,11 +437,11 @@ const ready = (async () => {
   if (!o && !N) { const old = await openDb('thoroughfare'); o = await get('state', old); if (o) { for (const g of o.guides) { if (g.id !== 'sample' && g.src != null) { SRC[g.id] = g.src; await put('src:' + g.id, g.src); } delete g.src; } } if (old) old.close(); }
   if (o && o.guides && o.guides.length) S = { ...S, ...o, set: { ...S.set, ...o.set } };
   await load(G()); draw(); push(); started = true; if (o) save();
+  await inbox();                        // first, so a game already running can find a guide that was just added
   for (const x of later.splice(0)) await fromNative(...x);
-  await inbox();
   return S.cur === 'sample' ? P().s : 0;
 })();
 new ResizeObserver(() => { shape(); dock(); fit(); if (V) fitView(true); }).observe($('#deck'));
 if (document.fonts) document.fonts.ready.then(fit);
-return { native: !!N, ready, act, fromNative, place: place_, setSolo, get solo() { return solo; } };
+return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, setSolo, get solo() { return solo; } };
 })();

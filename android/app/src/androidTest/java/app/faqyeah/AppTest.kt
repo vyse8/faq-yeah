@@ -36,7 +36,7 @@ class AppTest {
     private val ins: Instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext
     private fun <T> main(f: () -> T): T { var r: Result<T>? = null; ins.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
-    private fun until(what: String, secs: Int = 25, f: () -> Boolean) { val end = System.currentTimeMillis() + secs * 1000; while (System.currentTimeMillis() < end) { if (runCatching(f).getOrDefault(false)) return; Thread.sleep(150) }; fail("Timed out: $what. Screen: ${runCatching { js("document.body.innerText.slice(0,300)") }.getOrNull()}") }
+    private fun until(what: String, secs: Int = 25, f: () -> Boolean) { val end = System.currentTimeMillis() + secs * 1000; while (System.currentTimeMillis() < end) { if (runCatching(f).getOrDefault(false)) return; Thread.sleep(150) }; fail("Timed out: $what. Screen: ${runCatching { js("document.body.innerText.replace(/\\s+/g,' ').slice(0,500)") }.getOrNull()}") }
     private fun js(code: String, w: WebView = ReaderActivity.current!!.web): String { val l = CountDownLatch(1); var v = "null"; main { w.evaluateJavascript(code) { v = it; l.countDown() } }; assertTrue("page did not answer", l.await(10, TimeUnit.SECONDS)); return (JSONTokener(v).nextValue() ?: "null").toString() }
     private val section get() = js("document.querySelector('#where b').textContent")
     private val screens get() = app.getSystemService(DisplayManager::class.java).displays
@@ -58,7 +58,7 @@ class AppTest {
 
     @Test fun progressSurvivesRestart() {
         open(); page("Restart Quest", two); main { ReaderActivity.current!!.send("inbox", null) }; until("import") { js("document.querySelector('#where small').textContent").contains("of 3") }
-        js("App.act('next')"); js("document.querySelector('.st').click()"); val at = section; Thread.sleep(800); close(); open()
+        js("App.act('next')"); js("document.querySelector('.st').click()"); val at = section; assertEquals("true", js("!!document.querySelector('.st.done')")); js("App.flush().then(ok=>window.kept=String(ok))&&0"); until("library is written") { js("window.kept") == "true" }; close(); open()
         assertEquals(at, section); assertEquals("true", js("!!document.querySelector('.st.done')"))
     }
 
@@ -90,7 +90,7 @@ class AppTest {
     }
 
     @Test fun savesAPageWithItsPictures() {
-        val png = android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", 0)
+        val png = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3A8478.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
         val text = "Walk north through the trees until you see the old stone well. ".repeat(8)
         val html = "<html><head><title>Paper Kingdom/Castle - Test Wiki</title></head><body><nav>menu</nav><article><h2>Castle</h2><p>$text</p><img src='/map.png' width='300' height='200' alt='Castle map'><h2>Dungeon</h2><p>$text</p></article></body></html>"
         ServerSocket(0).use { srv ->

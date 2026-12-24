@@ -86,6 +86,7 @@ class ReaderActivity : Activity() {
     }
 
     override fun onStart() { super.onStart(); watcher.start() }
+    override fun onPause() { web.evaluateJavascript("window.App&&App.flush&&App.flush()&&0", null); super.onPause() }
     override fun onStop() { watcher.stop(); super.onStop() }
     override fun onResume() { super.onResume(); web.onResume(); send("inbox", null) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); send("inbox", null) }
