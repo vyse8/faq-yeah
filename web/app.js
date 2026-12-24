@@ -17,12 +17,13 @@ const SRC = { sample: SAMPLE }, parsed = {};
 let view = 'guide', q = '', want = '', focus = 0, V = null, solo = false, hl = '', edit = '', link = { ra: '', retro: '' };
 
 /* ---------- storage: small state in one record, each guide's content in its own ---------- */
-let db = null, tm;
+let db = null, tm, loaded = false;
 const openDb = n => new Promise(r => { try { const o = indexedDB.open(n, 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => r(o.result); o.onerror = () => r(null); } catch { r(null); } });
 const get = (k, d = db) => new Promise(r => { if (!d) return r(); try { const g = d.transaction('kv').objectStore('kv').get(k); g.onsuccess = () => r(g.result); g.onerror = () => r(); } catch { r(); } });
 const put = (k, v) => new Promise(r => { if (!db) return r(false); try { const t = db.transaction('kv', 'readwrite'); v === undefined ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = () => r(true); t.onerror = t.onabort = () => r(false); } catch { r(false); } });
 let wrote = 0;
-const write = () => { clearTimeout(tm); wrote = Date.now(); return put('state', S); };
+const write = () => { clearTimeout(tm); if (!loaded) return Promise.resolve(false);   // never save over a library that has not been read yet
+  wrote = Date.now(); return put('state', S); };
 const save = () => { clearTimeout(tm); if (Date.now() - wrote > 400) write(); else tm = setTimeout(write, 400); };   // at once when idle, batched when busy
 addEventListener('pagehide', write); document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
 const load = async g => { if (SRC[g.id] == null) SRC[g.id] = await get('src:' + g.id); return SRC[g.id]; };
@@ -218,7 +219,7 @@ async function book(g) {
     const L = Object.keys(z).sort((a, c) => a.localeCompare(c, undefined, { numeric: true })); if (!L.length) throw 0;
     b = { n: L.length, page: i => picture(new Blob([z[L[i - 1]]])) };
   } else {
-    pdfLib = pdfLib || script('vendor/pdf.min.js').then(() => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; }); await pdfLib;
+    pdfLib = pdfLib || script('vendor/at.js').then(() => script('vendor/pdf.min.js')).then(() => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf-worker.js'; }); await pdfLib;
     const d = await pdfjsLib.getDocument({ data: await src.arrayBuffer(), isEvalSupported: false }).promise;
     b = { n: d.numPages, end: () => d.destroy(),
       page: async i => { const p = await d.getPage(i), v1 = p.getViewport({ scale: 1 }), px = Math.min(2600, Math.max(1400, innerWidth * devicePixelRatio * 1.6)), v = p.getViewport({ scale: Math.min(px / v1.width, 3400 / v1.height) }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; p.cleanup(); return { el: c, w: v1.width, h: v1.height }; },
@@ -345,7 +346,7 @@ async function fromNative(type, d) {
   else if (type === 'link') { link = { ...link, ...d }; if (view === 'look' && !/INPUT/.test(document.activeElement.tagName)) redraw(); }
   else if (type === 'info') { Object.assign(info, d); redraw(); }
   else if (type === 'toast') toast(d);
-  else if (type === 'inbox') inbox();
+  else if (type === 'inbox') await inbox();
 }
 let busy = false;
 async function inbox() {                // pages saved in the browser and files shared from other apps
@@ -436,12 +437,12 @@ const ready = (async () => {
   db = await openDb('faqyeah'); let o = await get('state');
   if (!o && !N) { const old = await openDb('thoroughfare'); o = await get('state', old); if (o) { for (const g of o.guides) { if (g.id !== 'sample' && g.src != null) { SRC[g.id] = g.src; await put('src:' + g.id, g.src); } delete g.src; } } if (old) old.close(); }
   if (o && o.guides && o.guides.length) S = { ...S, ...o, set: { ...S.set, ...o.set } };
-  await load(G()); draw(); push(); started = true; if (o) save();
+  loaded = true; await load(G()); draw(); push();
   await inbox();                        // first, so a game already running can find a guide that was just added
-  for (const x of later.splice(0)) await fromNative(...x);
+  started = true; for (const x of later.splice(0)) await fromNative(...x);
   return S.cur === 'sample' ? P().s : 0;
 })();
 new ResizeObserver(() => { shape(); dock(); fit(); if (V) fitView(true); }).observe($('#deck'));
 if (document.fonts) document.fonts.ready.then(fit);
-return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, setSolo, get solo() { return solo; } };
+return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, setSolo, get playing() { return G().game; }, get solo() { return solo; } };
 })();

@@ -57,7 +57,7 @@ class AppTest {
     @Test fun opensOffline() { open(); assertEquals("true", js("App.native")); assertEquals("Saltlight Harbor", section); assertEquals("true", js("document.fonts.check('16px Overpass')")); shot("reader") }
 
     @Test fun progressSurvivesRestart() {
-        open(); page("Restart Quest", two); main { ReaderActivity.current!!.send("inbox", null) }; until("import") { js("document.querySelector('#where small').textContent").contains("of 3") }
+        open(); page("Restart Quest", two); main { ReaderActivity.current!!.send("inbox", null) }; until("import") { js("App.playing") == "Restart Quest" && Inbox.list(app) == "[]" }
         js("App.act('next')"); js("document.querySelector('.st').click()"); val at = section; assertEquals("true", js("!!document.querySelector('.st.done')")); js("App.flush().then(ok=>window.kept=String(ok))&&0"); until("library is written") { js("window.kept") == "true" }; close(); open()
         assertEquals(at, section); assertEquals("true", js("!!document.querySelector('.st.done')"))
     }
@@ -85,7 +85,7 @@ class AppTest {
     @Test fun followsRetroArch() {
         DatagramSocket(55355).use { s ->
             Thread { runCatching { while (true) { val p = DatagramPacket(ByteArray(64), 64); s.receive(p); val r = "GET_STATUS PLAYING game_boy_advance,Deep Quest (USA),crc32=1a2b3c4d".toByteArray(); s.send(DatagramPacket(r, r.size, p.address, p.port)) } } }.start()
-            page("Deep Quest", two); page("Other Game", two.replace("Vault", "Tower")); open(); until("switches to the game's guide") { js("document.querySelector('#toast').textContent").contains("Now playing Deep Quest") || js("document.body.innerText").contains("Now playing") }
+            page("Deep Quest", two); page("Other Game", two.replace("Vault", "Tower")); open(); until("switches to the game's guide") { js("App.playing") == "Deep Quest" }
         }
     }
 
