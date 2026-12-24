@@ -44,7 +44,8 @@ Needs a 64-bit device with Android 8 or later with an up-to-date Android System 
 **Where am I?**
 - Works with any emulator, Android game or streamed game that shows English text on the main screen. No plugins or modified emulators.
 - Reads pixel fonts, forgives misread letters, and asks you when two places fit.
-- Runs entirely on your device. The picture is never saved or sent, and it only looks when you tap.
+- **New:** let it follow along. Turn it on in Settings, and the guide turns its own pages as you play. Still being tested.
+- Runs entirely on your device. The picture is never saved or sent, and it only looks when you tap or turn on following.
 - One screen? Share a screenshot to **Where am I?**, or use split screen.
 
 **Guides in seconds**

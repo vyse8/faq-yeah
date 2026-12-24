@@ -1,18 +1,12 @@
-**The guide that knows where you are.**
+**The guide can follow you now.**
 
-### Where am I?
-Tap the new button while a place name, a boss or some dialogue is on screen. FAQ Yeah reads it and opens your guide at that spot.
+### New
+- **Follow along (new, still being tested).** Turn it on in Settings under "Where am I?". While a guide is open, FAQ Yeah looks at your game every few seconds and moves the guide when you reach the next place or boss. It stays in the part of the story you're in, leaves you alone while you're using the guide, and every move has an Undo. It uses some battery.
+- **Last look.** See exactly what it read on your game's screen, and send a report if it got it wrong.
 
-- Works with any emulator, Android game or streamed game that shows English text. Nothing to set up in the emulator.
-- Runs entirely on your device. The picture is never saved or sent, and it only looks when you tap.
-- If two places fit, it asks. If it can't tell, it says so.
-- On a phone with one screen, take a screenshot and share it to **Where am I? (FAQ Yeah)**, or use split screen.
-
-Android asks you to share your screen the first time you use it after opening the app.
-
-### Good to know
-- The download is bigger now, about 20 MB, because the reading happens on your device. It needs a 64-bit device.
-- It needs a text or web guide. PDF and picture guides aren't supported yet.
+### Better
+- **Free guidebooks now read in the right order,** from the first chapter to the last. Endings and boss lists come after the story, so they don't spoil it. Get a guidebook again to fix one you already have.
+- The Where am I? button shrinks out of the way while you read.
 
 ### Install
 Download **FAQ-Yeah.apk** below and open it. It updates earlier versions and keeps your guides.

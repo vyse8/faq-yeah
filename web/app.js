@@ -14,7 +14,7 @@ const SOURCES = [
   ['Manuals', q => 'https://archive.org/search?query=' + (q ? q + '%20manual' : 'game%20manual') + '&and%5B%5D=mediatype%3A%22texts%22', 'Scanned booklets at the Internet Archive'],
   ['Web search', q => 'https://duckduckgo.com/?q=' + (q ? q + '+' : 'game+') + 'walkthrough+guide', 'Look everywhere else']];
 
-let S = { v: 3, cur: 'sample', guides: [], covers: {}, set: { look: 'night', font: 'sign', fs: 18, step: false, raw: false, dock: true, veil: true, follow: true, pad: true, auto: true, awake: false, updates: true, tick: 'auto', art: true } };
+let S = { v: 3, cur: 'sample', guides: [], covers: {}, set: { look: 'night', font: 'sign', fs: 18, step: false, raw: false, dock: true, veil: true, follow: true, pad: true, auto: true, awake: false, updates: true, tick: 'auto', art: true, eyesAuto: false } };
 const sample = () => ({ id: 'sample', game: 'Saltlight', name: 'Sample walkthrough', type: 'text' });
 const SRC = { sample: SAMPLE }, parsed = {};
 let view = 'games', gameOpen = '', q = '', want = '', focus = 0, V = null, hl = '', edit = '', link = { ra: '', retro: '' };
@@ -93,7 +93,7 @@ function draw() {
   $('#where span').textContent = all[i].title;
   $('#where small').textContent = `Section ${i + 1} of ${all.length}`;
   if (head) { $('#prev').disabled = i === 0; $('#next').disabled = i === all.length - 1; const st = steps(i), dn = st.filter(b => p.done[key(i, b.n)]).length; $('#bar i').style.width = (S.set.step ? st.length ? dn / st.length * 100 : 0 : (i + 1) / all.length * 100) + '%'; }
-  $('#where2').hidden = !N || !head || S.set.step;
+  $('#where2').hidden = !N || !head || S.set.step; tell(head); pill();
   const B = $('#body'); B.innerHTML = VIEWS[view](); fit(); paint();
   B.scrollTop = head ? p.y : 0;
   if (view === 'guide' && !flow && !(V && V.main)) openPages(g, true);
@@ -235,7 +235,7 @@ function look() {
     if (info.displays > 1) h += `<h2>Two screens</h2><div class="list"><div class="opt"><span>Buttons control<small>Or tap Pad in the menu any time</small></span>${seg('pad', [[true, 'Game'], [false, 'Guide']])}</div>${sw('auto', 'Open on the smaller screen')}<button class="row" id="move"><span><b>Move to the other screen</b></span>${svg('go')}</button></div>`;
   }
   h += `<h2>Reading</h2><div class="list">${reading()}${sw('veil', 'Hide names of sections ahead', 'Avoids spoilers')}${sw('dock', 'Map beside the text', 'On wide screens')}${N ? sw('art', 'Find covers for my games', 'Box art from the libretro library and Wikipedia') : ''}${N ? sw('awake', 'Keep the screen on') + sw('updates', 'Tell me about new versions', 'Asks GitHub about twice a day') : ''}</div>`;
-  if (info.eyes) h += `<h2>Where am I?</h2><div class="list"><button class="row" id="noeyes"><span><b>Stop seeing my game</b><small>FAQ Yeah will ask again next time</small></span></button></div>`;
+  if (N) h += `<h2>Where am I?</h2><div class="list">${sw('eyesAuto', 'Follow along by itself', 'New, still being tested. Looks at your game every few seconds while a guide is open. Uses some battery')}${lastLook()}${info.eyes ? `<button class="row" id="noeyes"><span><b>Stop seeing my game</b><small>FAQ Yeah will ask again next time</small></span></button>` : ''}</div>`;
   if (N) h += `<h2>Ask and translate</h2><div class="list">${aiSetup()}</div>`;
   return col(h + `<h2>Backup</h2><div class="card" style="display:flex;flex-direction:column;gap:12px"><p class="note">One file with every guide, your progress and your pins. To restore it, add the file like any other guide.</p><button class="btn soft" id="backup">${svg('save')}Save a backup</button></div>
     <h2>Controller</h2><div class="card note">L1 and R1 change section or page. The D-pad moves between steps. A marks a step done, B goes back, X switches to one step at a time, Y opens maps.</div><p class="note">FAQ Yeah ${esc(info.version || 'web')}. Free and open source, with no account, ads or tracking. Guides belong to the people who wrote them.</p>`);
@@ -523,27 +523,40 @@ async function inbox() {                // pages saved in the browser and files 
 /* ---------- where am I? ---------- */
 const sheet = (title, h) => { $('#toast').hidden = true; $('#shade').hidden = false; $('#menu').innerHTML = `<div class="head2"><h2>${title}</h2><button class="btn plain sm" id="menudone">Close</button></div><div class="pick2">${h}</div>`; };
 let looking = 0;
-const lookBusy = on => { clearTimeout(looking); const b = $('#where2'); b.classList.toggle('busy', on); b.lastElementChild.textContent = on ? 'Looking' : 'Where am I?'; if (on) looking = setTimeout(() => lookBusy(false), 20000); };
+const lookBusy = on => { clearTimeout(looking); const b = $('#where2'); b.classList.toggle('busy', on); if (on) b.lastElementChild.textContent = 'Looking'; else pill(); if (on) looking = setTimeout(() => lookBusy(false), 20000); };
+/* Following along by itself. Android looks only while told to, which is while a guide is open and this is turned on. */
+const canFollow = () => info.displays > 1 || info.split; let told = false, touched = 0, last = null; const fol = Locate.follower();
+function tell(reading) { if (!N) return; const want = !!(S.set.eyesAuto && reading && canFollow() && G().id !== 'sample'); if (want !== told) N.follow(told = want); }
+function pill() { const b = $('#where2'), on = S.set.eyesAuto && canFollow() && G().id !== 'sample'; if (b.classList.contains('busy')) return; b.classList.toggle('auto', on && !!info.eyes); b.lastElementChild.textContent = !on ? 'Where am I?' : info.eyes ? 'Following' : 'Follow my game'; }
+const outcome = o => o.moved ? `Moved to "${o.moved}"` : o.spots.length ? `Unsure between ${o.spots.map(x => `"${x}"`).join(', ')}` : 'No match in the guide';
+const report = () => last ? `FAQ Yeah ${info.version || ''}, "Where am I?" report\nGame: ${G().game}\nGuide: ${G().name}\nWas in: ${last.was}\nResult: ${outcome(last)}\nWords it read:\n${last.lines.map(l => '- ' + l).join('\n') || '- none'}` : '';
+const lastLook = () => last ? `<details><summary><div class="row"><span><b>Last look</b><small>${esc(outcome(last))}</small></span>${svg('down')}</div></summary><div><p class="note">It read: ${last.lines.length ? last.lines.map(l => '\u201c' + esc(l) + '\u201d').join(', ') : 'nothing'}</p><button class="btn soft sm" data-report>Send this report</button></div></details>` : '';
 const shotPick = `<label class="btn soft file"><input type="file" id="shot" accept="image/*">Use a screenshot</label>`;
 function whereAmI() {
   if (info.displays < 2 && !info.split) return sheet('Where am I?', `<p>Show a place name, a boss or some dialogue in your game, then do one of these:</p><ol class="how"><li>Take a screenshot and share it to <b>Where am I? (FAQ Yeah)</b>.</li><li>Or open your game beside FAQ Yeah in split screen, and tap <b>Where am I?</b> there.</li></ol>${shotPick}`);
-  if (!S.eyes && !info.eyes) return sheet('Where am I?', `<p>FAQ Yeah can read the words on your game's screen and open the guide at that spot.</p><p class="note">Android will ask you to share your screen. FAQ Yeah only looks when you tap the button. It reads the picture on this device, and never saves or sends it.</p><p class="note">It works best when a place name, a boss or some dialogue is showing.</p><button class="btn" data-eyes>Continue</button>`);
+  if (S.set.eyesAuto && info.eyes && G().id !== 'sample') return sheet('Following your game', `<p class="note">The guide moves by itself when your game shows a place or boss that's coming up. It never leaves the part of the story you're in.</p><button class="btn" data-glance>Look now</button><button class="btn plain" data-unfollow>Stop following</button><div class="list">${lastLook()}</div>`);
+  if (!S.eyes && !info.eyes) return sheet('Where am I?', `<p>FAQ Yeah can read the words on your game's screen and open the guide at that spot.</p><p class="note">Android will ask you to share your screen. FAQ Yeah only looks when you tap the button${S.set.eyesAuto ? ', and every few seconds while it follows your game' : ''}. It reads the picture on this device, and never saves or sends it.</p><p class="note">It works best when a place name, a boss or some dialogue is showing.</p><button class="btn" data-eyes>Continue</button>`);
   lookBusy(true); N.look();
 }
 const quoted = w => w.slice(0, 2).map(x => x[0].toUpperCase() + x.slice(1)).join(' ');
 function seen_(d) {
+  if (d.auto) {                         // a look it took by itself: say nothing unless the guide should move
+    if (d.error || view !== 'guide' || !flows(G()) || !S.set.eyesAuto || !$('#shade').hidden || typingNow() || Date.now() - touched < 12000) return;
+    const L = secs(), was = L[P().s].title, o = fol.add(d.lines, L, P().s); last = { lines: d.lines, was, spots: [], moved: o && L[o.s].title }; if (o) jumpTo(o, true); return;
+  }
   lookBusy(false); if (d.error) return toast(d.error);
   const g = G(); if (!flows(g) || SRC[g.id] == null) return toast('Open a text guide first, then try again.');
-  const L = secs(), r = Locate.find(d.lines, L, P().s);
+  const L = secs(), r = Locate.find(d.lines, L, P().s); last = { lines: d.lines, was: L[P().s].title, spots: r.sure ? [] : r.spots.map(o => L[o.s].title), moved: r.sure && L[r.spots[0].s].title };
   if (r.sure) return jumpTo(r.spots[0]);
   if (r.spots.length) return sheet('Which one looks right?', `<div class="list">${r.spots.map(o => `<button class="row" data-spot="${o.s}.${o.n}"><span><b>${S.set.veil && !seen(o.s) ? 'Section ' + (o.s + 1) : esc(L[o.s].title)}</b><small>Section ${o.s + 1}, mentions ${esc(quoted(o.words))}</small></span>${svg('go')}</button>`).join('')}</div>`);
   const said = r.read.sort((a, b) => b.length - a.length)[0];
   toast(said ? `I read \u201c${said.slice(0, 40)}\u201d, but this guide doesn't mention it. Try when a place or boss name is showing.` : "I couldn't see any words. Try when a place name, a boss or some dialogue is showing.");
 }
-function jumpTo(o) {
+function jumpTo(o, auto) {
   const p = P(), was = p.s, y = p.y, here = p.here, L = secs(); menu(false); hl = ''; S.set.raw = false; go(o.s); P().here = key(o.s, o.n); redraw();
   const t = $(`#body [data-n="${o.n}"],#body [data-art="${o.s}.${o.n}"]`); if (t) t.scrollIntoView({ block: 'center' }); save();
-  const saw = o.words && !Parse.words(o.words.slice(0, 2).join(' ')).every(w => Parse.words(L[o.s].title).includes(w)) ? 'Saw ' + quoted(o.words) + '. ' : ''; toast(`${saw}You're in ${L[o.s].title}.`, () => { go(was, y); P().here = here; redraw(); });
+  const saw = o.words && !Parse.words(o.words.slice(0, 2).join(' ')).every(w => Parse.words(L[o.s].title).includes(w)) ? 'Saw ' + quoted(o.words) + '. ' : ''; toast(`${saw}You're in ${L[o.s].title}.`, () => { fol.no(o.s); go(was, y); P().here = here; redraw(); });
+  if (!auto && canFollow() && !S.set.eyesAuto && (S.hits = (S.hits || 0) + 1) === 3) setTimeout(() => toast('Want the guide to follow along by itself?', () => { setting({ set: 'eyesAuto', val: 'true' }); }, 'Turn on'), 8000);
 }
 $('#where2').onclick = whereAmI;
 
@@ -551,7 +564,7 @@ $('#where2').onclick = whereAmI;
 const typing = on => { if (N) N.typing(on); };
 function visit(v) { keep(); typing(false); menu(false); if (V && !V.main && !(duo() && INSIDE.includes(v))) hideV(); if (v !== 'find') pdfHits++; if (v === 'add' && !want && now && !S.guides.some(g => Parse.sameGame(now.name, g.game))) return goAdd(now.name); view = v; hl = ''; edit = ''; draw(); }
 $('#rail').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('pad' in b.dataset) { S.set.pad = !S.set.pad; push(); rail(); save(); toast(S.set.pad ? 'Your buttons control the game.' : 'Your buttons control the guide.'); return; } if (b.dataset.v === 'add') { want = ''; lib = null; } visit(b.dataset.v); };
-$('#aa').onclick = () => menu(true); $('#shade').onclick = e => { if (e.target.id === 'shade' || e.target.closest('#menudone')) { menu(false); return; } const w = e.target.closest('[data-spot],[data-eyes]'); if (w) { if (w.dataset.spot) { const [s, n] = w.dataset.spot.split('.').map(Number); jumpTo({ s, n }); } else { S.eyes = true; save(); menu(false); whereAmI(); } return; } const b = e.target.closest('[data-set],[data-fs]'); if (b) { setting(b.dataset); menu(true); } };
+$('#aa').onclick = () => menu(true); $('#shade').onclick = e => { if (e.target.id === 'shade' || e.target.closest('#menudone')) { menu(false); return; } const w = e.target.closest('[data-spot],[data-eyes],[data-glance],[data-unfollow],[data-report]'); if (w) { if ('report' in w.dataset) return N.share(report()); if ('glance' in w.dataset) { menu(false); lookBusy(true); N.look(); return; } if ('unfollow' in w.dataset) { menu(false); setting({ set: 'eyesAuto', val: 'false' }); return; } if (w.dataset.spot) { const [s, n] = w.dataset.spot.split('.').map(Number); jumpTo({ s, n }); } else { S.eyes = true; save(); menu(false); whereAmI(); } return; } const b = e.target.closest('[data-set],[data-fs]'); if (b) { setting(b.dataset); menu(true); } };
 $('#prev').onclick = () => { hl = ''; go(P().s - 1); }; $('#next').onclick = () => { hl = ''; go(P().s + 1); };
 $('#where').onclick = () => visit('jump');
 function setting(d) {
@@ -560,6 +573,8 @@ function setting(d) {
 }
 // Swipe sideways to change section.
 { let x = 0, y = 0; const b = $('#body'); b.addEventListener('touchstart', e => { x = e.touches.length === 1 ? e.touches[0].clientX : 0; y = e.touches[0].clientY; }, { passive: true }); b.addEventListener('touchend', e => { if (!x || view !== 'guide' || !flows(G()) || e.target.closest('.raw')) return; const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; if (Math.abs(dx) > 90 && Math.abs(dx) > 2.5 * Math.abs(dy)) act(dx < 0 ? 'next' : 'prev'); }, { passive: true }); }
+for (const k of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(k, () => touched = Date.now(), { passive: true, capture: true });
+let top_ = 0; $('#body').addEventListener('scroll', () => { const y = $('#body').scrollTop; if (Math.abs(y - top_) > 24) { $('#where2').classList.toggle('mini', y > top_ && y > 60); top_ = y; } }, { passive: true });     // out of the way while reading on
 let sc; $('#body').addEventListener('scroll', () => { if (view === 'guide' && flows(G())) { P().y = $('#body').scrollTop; clearTimeout(sc); sc = setTimeout(save, 400); } }, { passive: true });
 const push = () => { if (N) N.set(JSON.stringify(S.set)); };
 $('#body').addEventListener('click', async e => {
@@ -591,6 +606,7 @@ $('#body').addEventListener('click', async e => {
   else if (d.fs || d.set) setting(d);
   else if (d.lib) { N.libGet(d.lib); lib = { ...lib, got: d.lib }; $('#found').innerHTML = found(); }
   else if (d.link) { const l = links[+d.link]; N.openGuide(l.url, want.trim(), !!l.list); }
+  else if ('report' in d) N.share(report());
   else if (b.id === 'noeyes') N.stopLooking();
   else if (b.id === 'getup') N.getUpdate();
   else if (b.id === 'laterup') { update = null; redraw(); }
@@ -625,6 +641,7 @@ $('#shade').addEventListener('change', async e => { const f = e.target.id === 's
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) add([...e.dataTransfer.files]); });
 /* Keys, web gamepads and Android's buttons all end up here. Returns false when there was nothing to go back from. */
 function act(a) {
+  touched = Date.now();
   const over = V && (V.main || !document.body.classList.contains('duo'));
   if (over && a !== 'maps' && !(V.main && a === 'back')) { if (a === 'back') closeV(); else if (a === 'prev') turn(-1); else if (a === 'next') turn(1); else if (a === 'up' || a === 'down') { Z.y += (a === 'up' ? 1 : -1) * stage().height * .35; place(); } else if (a === 'ok') fitView(); return true; }
   if (a === 'back') { typing(false); if (!$('#shade').hidden) { menu(false); return true; } if (edit) { edit = ''; redraw(); return true; } if (view === 'games') return false; visit(INSIDE.includes(view) && view !== 'guide' ? 'guide' : 'games'); return true; }

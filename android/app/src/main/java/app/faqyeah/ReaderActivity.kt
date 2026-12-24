@@ -91,9 +91,9 @@ class ReaderActivity : Activity() {
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
-    override fun onStart() { super.onStart(); watcher.start() }
+    override fun onStart() { super.onStart(); shown = true; watcher.start(); again(1500) }
     override fun onPause() { web.evaluateJavascript("window.App&&App.flush&&App.flush()&&0", null); super.onPause() }
-    override fun onStop() { watcher.stop(); super.onStop() }
+    override fun onStop() { shown = false; watcher.stop(); super.onStop() }
     override fun onResume() { super.onResume(); web.onResume(); send("info", info()); send("inbox", null); shared() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); send("inbox", null); shared() }
     override fun onMultiWindowModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onMultiWindowModeChanged(on, c); send("info", info()) }
@@ -143,21 +143,39 @@ class ReaderActivity : Activity() {
         runCatching { startActivityForResult(Eyes.ask(this), EYES) }.onFailure { seen(null, "This device doesn't allow looking at the screen. You can share a screenshot to FAQ Yeah instead.") }
     }
     /** The person answered Android's question, and the service that holds their permission is ready, or not. */
-    fun eyesOpen(ok: Boolean) { ui.post { send("info", info()); if (ok) ui.postDelayed({ see() }, 350) else seen(null, "The game's screen couldn't be opened. Try again.") } }
+    fun eyesOpen(ok: Boolean) { ui.post { send("info", info()); if (ok) { ui.postDelayed({ see() }, 350); again(9000) } else seen(null, "The game's screen couldn't be opened. Try again.") } }
     fun eyesClosed() { ui.post { if (current === this) send("info", info()) } }
+    /* Following along: a look every few seconds, only while a guide is open in front of the person and they turned it on. */
+    private var following = false; private var shown = false
+    private var frame: IntArray? = null; private var said: List<String>? = null; private var repeats = 0
+    private val tick = Runnable { if (following && shown && Eyes.on != null && !typing) work.execute { runCatching { glance() }; ui.post { again() } } else again() }
+    private fun again(wait: Long = if (getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) 20_000 else 6_000) { ui.removeCallbacks(tick); if (following && shown && Eyes.on != null) ui.postDelayed(tick, wait) }
+    private fun glance() {
+        val area = mine(); val b = Eyes.on?.look() ?: return; if (Words.blank(b)) return; hide(b, area)
+        val small = android.graphics.Bitmap.createScaledBitmap(b, 48, 27, true); val now = IntArray(48 * 27).also { small.getPixels(it, 0, 48, 0, 0, 48, 27) }
+        val same = frame?.let { Logic.alike(it, now) } ?: false; frame = now
+        // Reading is the costly part, so a picture that hasn't changed is not read again.
+        if (same && said != null) { if (repeats++ < 2) seen(said, null, true); return }
+        repeats = 0; said = Words.get(this).read(b).map { it.text }; seen(said, null, true)
+    }
     private fun see() {
         // When the guide shares the game's screen, leave the guide's own words out of the picture.
-        val mine = if (screen() == android.view.Display.DEFAULT_DISPLAY) IntArray(2).let { root.rootView.getLocationOnScreen(it); android.graphics.Rect(it[0], it[1], it[0] + root.rootView.width, it[1] + root.rootView.height) } else null
-        val full = android.graphics.Point().also { @Suppress("DEPRECATION") (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(it) }
+        val area = mine()
         work.execute {
             val b = runCatching { Eyes.on?.look() }.getOrNull()
             if (b == null || Words.blank(b)) { seen(null, "The game's screen came back empty. If it's asleep or showing protected video, there's nothing to read."); return@execute }
-            if (mine != null) { val k = b.width / full.x.toFloat(); android.graphics.Canvas(b).drawRect(mine.left * k, mine.top * k, mine.right * k, mine.bottom * k, android.graphics.Paint().apply { color = Color.BLACK }) }
-            read(b)
+            hide(b, area); read(b)
         }
     }
+    /** This window's part of the main screen, from 0 to 1, or null when it is on another screen. */
+    private fun mine(): android.graphics.RectF? {
+        if (screen() != android.view.Display.DEFAULT_DISPLAY) return null
+        val at = IntArray(2); val v = root.rootView; v.getLocationOnScreen(at); val full = android.graphics.Point().also { @Suppress("DEPRECATION") (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(it) }
+        return android.graphics.RectF(at[0] / full.x.toFloat(), at[1] / full.y.toFloat(), (at[0] + v.width) / full.x.toFloat(), (at[1] + v.height) / full.y.toFloat())
+    }
+    private fun hide(b: android.graphics.Bitmap, r: android.graphics.RectF?) { if (r != null) android.graphics.Canvas(b).drawRect(r.left * b.width, r.top * b.height, r.right * b.width, r.bottom * b.height, android.graphics.Paint().apply { color = Color.BLACK }) }
     fun read(b: android.graphics.Bitmap) { try { seen(Words.get(this).read(b).map { it.text }, null) } catch (e: Throwable) { seen(null, "The words on that screen couldn't be read.") } }
-    private fun seen(lines: List<String>?, problem: String?) { ui.post { send("seen", JSONObject().put("lines", org.json.JSONArray(lines.orEmpty())).put("error", problem ?: JSONObject.NULL)) } }
+    private fun seen(lines: List<String>?, problem: String?, auto: Boolean = false) { ui.post { send("seen", JSONObject().put("auto", auto).put("lines", org.json.JSONArray(lines.orEmpty())).put("error", problem ?: JSONObject.NULL)) } }
     private fun picture(bytes: ByteArray) {
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600)) })
@@ -265,6 +283,8 @@ class ReaderActivity : Activity() {
         @JavascriptInterface fun openGuide(url: String, game: String, list: Boolean) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game, list) } }
         @JavascriptInterface fun getUpdate() { ui.post { newer?.let { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.second))) } } } }
         @JavascriptInterface fun look() { ui.post { this@ReaderActivity.look() } }
+        @JavascriptInterface fun follow(on: Boolean) { ui.post { following = on; frame = null; said = null; again(2500) } }
+        @JavascriptInterface fun share(text: String) { ui.post { runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) } } }
         @JavascriptInterface fun stopLooking() { ui.post { Eyes.close(this@ReaderActivity) } }
         @JavascriptInterface fun readShot(b64: String) = work.execute { picture(Base64.decode(b64, Base64.DEFAULT)) }
         @JavascriptInterface fun inbox(): String = Inbox.list(this@ReaderActivity)

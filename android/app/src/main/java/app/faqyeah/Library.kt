@@ -24,16 +24,16 @@ class Library(private val host: String = "https://en.wikibooks.org") {
         val sizes = (0 until a.length()).map { a.getJSONObject(it) }.associate { it.getString("title") to it.optInt("length") }.filterKeys { it == book || it.startsWith("$book/") }
         if (sizes.values.sum() < 5000) return emptyList()      // many titles are one-line pointers to another site, not guides
         val all = sizes.keys.filter { (it == book || it.startsWith("$book/")) && !Regex("/(Print(able)? version|Cover|Authors|Contributors|All pages)$", RegexOption.IGNORE_CASE).containsMatchIn(it) }
-        // The contents page lists chapters in reading order. Pages it does not mention keep their alphabetical place at the end.
-        val order = if (book in all) runCatching { val l = api("action=parse&prop=links&redirects=1&page=" + Net.enc(book)).getJSONObject("parse").getJSONArray("links"); (0 until l.length()).map { l.getJSONObject(it).getString("title") } }.getOrDefault(emptyList()) else emptyList()
-        return all.sortedWith(compareBy({ if (it == book) -1 else order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { Logic.natural(it) })).take(80)
+        return all.sortedBy { Logic.natural(it) }.take(80)
     }
     /** One HTML document with a heading for each page, pictures included. */
     fun get(book: Book, step: (Int, Int) -> Unit): JSONObject {
         val out = StringBuilder(); var room = 30_000_000
-        book.pages.forEachIndexed { i, p ->
+        val text = book.pages.mapIndexed { i, p ->
             step(i + 1, book.pages.size); if (i > 0) Thread.sleep(400)
-            val html = api("action=parse&prop=text&redirects=1&disableeditsection=1&disabletoc=1&page=" + Net.enc(p)).getJSONObject("parse").getString("text")
+            p to api("action=parse&prop=text&redirects=1&disableeditsection=1&disabletoc=1&page=" + Net.enc(p)).getJSONObject("parse").getString("text")
+        }.toMap()
+        Logic.readingOrder(book.title, text).forEach { p -> val html = text.getValue(p)
             out.append("<h1>").append(esc(p.substringAfter('/'))).append("</h1>")
             var n = 0
             out.append(IMG.replace(html) { m ->

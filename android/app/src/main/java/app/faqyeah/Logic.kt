@@ -71,6 +71,8 @@ object Logic {
         val want = key(asked)
         return titles.distinct().map { it to key(it) }.filter { it.second.containsAll(want) }.sortedBy { it.second.size - want.size }.map { it.first }
     }
+    /** Are two small pictures of the screen the same, give or take a blinking cursor? */
+    fun alike(a: IntArray, b: IntArray): Boolean { if (a.size != b.size) return false; var d = 0L; for (i in a.indices) for (s in 0..16 step 8) d += kotlin.math.abs((a[i] shr s and 255) - (b[i] shr s and 255)); return d / (a.size * 3f) < 1.2f }
     /** Groups marked pixels that touch into boxes: left, top, right, bottom. Each grows a little, because the marks sit inside the letters. */
     fun patches(map: FloatArray, w: Int, h: Int): List<FloatArray> {
         val seen = BooleanArray(w * h); val todo = IntArray(w * h); val out = mutableListOf<FloatArray>()
@@ -108,6 +110,19 @@ object Logic {
         return (0 until a.length()).map { a.getJSONObject(it) }.sortedBy { it.optInt("index") }.firstOrNull {
             key(it.getString("title")) == want && (it.optString("description").contains("video game", true) || Regex("\\((\\d{4} )?video game\\)", RegexOption.IGNORE_CASE).containsMatchIn(it.getString("title"))) && it.optJSONObject("thumbnail") != null
         }?.getJSONObject("thumbnail")?.getString("source")
+    }
+    /**
+     * The order a guidebook is meant to be read in: as its contents page links to the chapters, each followed by its own parts.
+     * The story comes before the reference pages, which often give the ending away. Pages nothing links to go last.
+     */
+    fun readingOrder(book: String, pages: Map<String, String>): List<String> {
+        val href = Regex("href=\"(?:https://en\\.wikibooks\\.org)?/wiki/([^\"#?]+)")
+        fun links(p: String) = href.findAll(pages[p].orEmpty()).map { java.net.URLDecoder.decode(it.groupValues[1].replace("+", "%2B"), "UTF-8").replace('_', ' ').replace("&amp;", "&").replace("&#39;", "'") }.filter { it in pages && it != book }.toList()
+        val top = links(book).toSet(); val out = LinkedHashSet<String>(); if (book in pages) out += book
+        fun visit(p: String) { if (out.add(p)) links(p).filter { it !in top && it.startsWith("$p/") }.forEach(::visit) }
+        top.forEach(::visit); out += pages.keys
+        val (story, rest) = out.filter { it != book }.partition { Regex("(^|/)(Walkthrough/.|Chapter \\d)", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+        return if (story.size < 4) out.toList() else out.filter { it == book } + story + rest
     }
     /** Pads numbers so that Chapter 2 sorts before Chapter 10. */
     fun natural(s: String) = Regex("\\d+").replace(s) { it.value.padStart(6, '0') }

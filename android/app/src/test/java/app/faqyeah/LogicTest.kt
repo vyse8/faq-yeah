@@ -37,6 +37,7 @@ class LogicTest {
         assertEquals("Some Game", Logic.bestTitles(all, "Some Game (USA).zip").first()); assertEquals(listOf("Some Game II"), Logic.bestTitles(all, "some game 2")); assertEquals(listOf("Some Game: The Long Subtitle"), Logic.bestTitles(all, "Long Subtitle"))
         assertEquals(listOf("C 1", "C 2", "C 10"), listOf("C 10", "C 2", "C 1").sortedBy(Logic::natural))
     }
+    @Test fun knowsWhenTheScreenHasChanged() { val a = IntArray(1296) { 0xFF203040.toInt() }; val b = a.clone().also { it[5] = -1 }; assertTrue(Logic.alike(a, b)); assertFalse(Logic.alike(a, IntArray(1296) { if (it < 500) -1 else a[it] })); assertFalse(Logic.alike(a, IntArray(3))) }
     @Test fun findsPatchesOfText() {
         val w = 40; val h = 20; val m = FloatArray(w * h); for (y in 3..7) for (x in 5..20) m[y * w + x] = .9f; for (y in 12..16) for (x in 25..36) m[y * w + x] = .8f; m[0] = .9f
         val p = Logic.patches(m, w, h); assertEquals("a lone speck is not text", 2, p.size); assertTrue(p[0][0] < 5 && p[0][2] > 21 && p[1][1] < 12)
@@ -44,6 +45,11 @@ class LogicTest {
     @Test fun turnsScoresIntoWords() {
         val keys = listOf("", "H", "i", " "); fun row(k: Int, v: Float = .9f) = FloatArray(4) { if (it == k) v else (1 - v) / 3 }.toList()
         assertEquals("Hii", Logic.letters((row(1) + row(1) + row(0) + row(2) + row(0) + row(2)).toFloatArray(), 6, 4, keys)); assertNull("guesses are dropped", Logic.letters((row(1, .4f) + row(2, .4f)).toFloatArray(), 2, 4, keys)); assertNull(Logic.letters(row(0).toFloatArray(), 1, 4, keys))
+    }
+    @Test fun guidebooksReadInOrder() {
+        fun a(vararg t: String) = t.joinToString("") { "<a href=\"/wiki/${it.replace(' ', '_').replace("'", "%27")}#top\">x</a>" }
+        assertEquals(listOf("B", "B/The Start", "B/Zoo's End", "B/Bosses", "B/Bosses/One", "B/Lost"), Logic.readingOrder("B", linkedMapOf("B" to a("B/The Start", "B/Zoo's End", "Other", "B/Bosses"), "B/Bosses" to a("B/The Start", "B/Bosses/One"), "B/Bosses/One" to "", "B/Lost" to "", "B/The Start" to "", "B/Zoo's End" to "")))
+        assertEquals("story before spoilers", listOf("B", "B/Chapter 1", "B/Chapter 2", "B/Chapter 3", "B/Chapter 4", "B/Endings"), Logic.readingOrder("B", linkedMapOf("B" to a("B/Endings", "B/Chapter 1", "B/Chapter 2", "B/Chapter 3", "B/Chapter 4"), "B/Endings" to "", "B/Chapter 1" to "", "B/Chapter 2" to "", "B/Chapter 3" to "", "B/Chapter 4" to "")))
     }
     @Test fun updates() {
         fun rel(tag: String, file: String = "FAQ-Yeah.apk") = "{\"tag_name\":\"$tag\",\"assets\":[{\"name\":\"$file\",\"browser_download_url\":\"https://github.com/vyse8/faq-yeah/$tag\"}]}"

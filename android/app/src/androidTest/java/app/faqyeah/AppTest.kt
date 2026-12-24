@@ -123,8 +123,7 @@ class AppTest {
             "application/json" to when {
                 "list=search" in p -> """{"query":{"search":[{"title":"Book Quest/Bosses"},{"title":"Book Quest"},{"title":"Book Quest 2"}]}}"""
                 "generator=allpages" in p -> """{"query":{"pages":[{"title":"Book Quest","length":900},{"title":"Book Quest 2","length":9000},{"title":"Book Quest/Bosses","length":4000},{"title":"Book Quest/Arrival","length":4000},{"title":"Book Quest/Print version","length":10}]}}"""
-                "prop=links" in p -> """{"parse":{"links":[{"title":"Book Quest/Arrival"},{"title":"Book Quest/Bosses"}]}}"""
-                else -> org.json.JSONObject().put("parse", org.json.JSONObject().put("text", "<p>Page about ${p.substringAfterLast("page=")}.</p>")).toString()
+                else -> org.json.JSONObject().put("parse", org.json.JSONObject().put("text", "<p>Page about ${p.substringAfterLast("page=")}.</p>" + if (p.endsWith("page=Book Quest")) "<a href=\"/wiki/Book_Quest/Arrival\">1</a><a href=\"/wiki/Book_Quest/Bosses\">2</a>" else "")).toString()
             }.toByteArray()
         }.use { srv ->
             open(); main { ReaderActivity.current!!.library = Library("http://127.0.0.1:${srv.localPort}") }
@@ -157,6 +156,19 @@ class AppTest {
             js("document.querySelector('#where2').click()"); js("document.querySelector('[data-eyes]').click()"); until("Android lets it look", 40) { Eyes.on != null }; until("finds the place", 60) { section == "Sunken Vault" }; shot("where-am-i")
             js("App.go('guide');App.act('prev')"); until("goes back") { section != "Sunken Vault" }; js("document.querySelector('#where2').click()"); until("looks again without asking", 40) { section == "Sunken Vault" }
             js("Native.stopLooking()"); until("stops when told") { Eyes.on == null }; main { b.finish() }
+        }
+    }
+
+    @Test fun followsTheGameByItself() {
+        assumeTrue("needs a second display", screens.size > 1); android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand("appops set ${app.packageName} PROJECT_MEDIA allow")).use { it.readBytes() }
+        fun png(vararg l: String) = java.io.ByteArrayOutputStream().also { pixelScreen(*l).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(); val menu = png("Attack   Magic   Item", "HP 120/300"); val place = png("Sunken Vault")
+        serve { path, _ -> if ("menu" in path) "image/png" to menu else if ("place" in path) "image/png" to place else "text/html" to "<body style='margin:0;background:#000'><img src='/menu.png' style='width:100%'></body>".toByteArray() }.use { srv ->
+            page("Follow Quest", two); open(); until("import") { js("App.playing") == "Follow Quest" && Inbox.list(app) == "[]" }
+            val mon = ins.addMonitor(BrowserActivity::class.java.name, null, false); app.startActivity(Intent(app, BrowserActivity::class.java).putExtra("url", "http://127.0.0.1:${srv.localPort}/").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(0).toBundle())
+            val b = ins.waitForMonitorWithTimeout(mon, 15000) as BrowserActivity; until("the game shows") { js("!!document.querySelector('img').naturalWidth", b.web) == "true" }
+            js("App.go('look');document.querySelector('[data-set=eyesAuto]').click();App.go('guide')"); js("document.querySelector('#where2').click();document.querySelector('[data-eyes]').click()"); until("Android lets it look", 40) { Eyes.on != null }; until("says it is following") { js("document.querySelector('#where2').textContent.trim()") == "Following" }
+            val start = section; Thread.sleep(22_000); assertEquals("a menu moves nothing", start, section); shot("following")
+            js("document.querySelector('img').src='/place.png'", b.web); until("moves by itself", 75) { section == "Sunken Vault" }; js("Native.stopLooking()"); until("stops") { Eyes.on == null }; main { b.finish() }
         }
     }
 

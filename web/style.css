@@ -146,7 +146,9 @@ pre{margin:0;font-family:"Overpass Mono",Consolas,monospace;line-height:1.18;whi
 
 #pane{position:relative}
 #where2{position:absolute;right:14px;bottom:14px;z-index:2;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:26px;background:var(--acc);color:var(--onacc);font-weight:800;font-size:16px;box-shadow:0 4px 18px #0007}
-#where2 svg{width:22px;height:22px}#where2.busy{opacity:.8}#where2.busy svg{animation:bob .7s infinite alternate ease-in-out}@keyframes bob{to{transform:translateY(-4px)}}
+#where2 svg{width:22px;height:22px}#where2 span{transition:max-width .2s;max-width:180px;overflow:hidden;white-space:nowrap}#where2.mini:not(.busy){padding:0 15px;gap:0}#where2.mini:not(.busy) span{max-width:0}
+#where2.auto{background:var(--soft);color:var(--onsoft)}#where2.auto::before{content:"";width:9px;height:9px;border-radius:50%;background:#3ecf7a}#where2.auto svg{display:none}#where2.auto.mini{padding:0 21px}
+#where2.busy{opacity:.8}#where2.busy svg{animation:bob .7s infinite alternate ease-in-out}@keyframes bob{to{transform:translateY(-4px)}}
 .col.read{padding-bottom:84px}
 .pick2{padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px}
 

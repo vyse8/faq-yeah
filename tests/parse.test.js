@@ -80,6 +80,13 @@ test('finds your place from what the game shows', () => {
   assert.deepEqual(L.find(['Old Lampjaw'], G, 0).spots[0].words, ['old', 'lampjaw']);
   for (const q of [['HP 120/300', 'Attack', 'Item', 'Run'], ['Press Start'], ['The weather is nice today'], ['99'], []]) assert.equal(at(...q), null, q.join());
 });
+test('following along moves only on clear, nearby evidence', () => {
+  global.Parse = P; const L = require('../web/locate.js'), f = L.follower(), filler = n => ({ title: 'Side room ' + n, blocks: [{ kind: 'step', text: 'Nothing much here. Walk on.' }] });
+  const G = [...P.text(SAMPLE), ...Array.from({ length: 40 }, (_, i) => filler(i)), { title: 'Boss list', blocks: [{ kind: 'step', text: 'Old Lampjaw: weak to light. Grimtooth: weak to fire.' }] }];
+  let t = 0; const see = (...l) => { const r = f.add(l, G, 0, t += 6000); return r && G[r.s].title; };
+  assert.equal(see('HP 40/50', 'Attack', 'Item'), null); assert.equal(see('Grimtooth'), null); assert.equal(see('Grimtooth', 'HP 3'), null, 'never runs off to the boss list');
+  let r = null; for (let i = 0; i < 3 && !r; i++) r = see('Tidal Cave', 'HP ' + i); assert.equal(r, 'Tidal Cave'); f.no(2, t); assert.equal(see('Tidal Cave'), null); assert.equal(see('Tidal Cave', 'x'), null, 'an undone move is not repeated');
+});
 test('covers: right game, right console, never the wrong number', async () => {
   global.Parse = P; const C = require('../web/covers.js'); await C.load(fs.readFileSync(path.join(__dirname, '../web/covers.txt'), 'utf8'));
   const b = (n, on = '') => decodeURIComponent(C.best(n, on));
