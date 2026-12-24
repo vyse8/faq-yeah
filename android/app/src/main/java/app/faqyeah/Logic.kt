@@ -67,7 +67,8 @@ object Logic {
     fun titleWords(s: String): List<String> = s.lowercase().replace(Regex("[(\\[][^)\\]]*[)\\]]|\\.[a-z0-9]{2,3}$"), "").replace(Regex("['\u2019]"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it !in setOf("the", "a", "an", "of", "and") }.distinct()
     /** Titles holding every word asked for. An exact match comes first, then the ones with the fewest extra words. */
     fun bestTitles(titles: List<String>, asked: String): List<String> {
-        fun key(s: String) = titleWords(s).map { ROMAN[it] ?: it }.toSet(); val want = key(asked)
+        fun key(s: String) = titleWords(s).map { ROMAN[it] ?: it }.toSet()
+        val want = key(asked)
         return titles.distinct().map { it to key(it) }.filter { it.second.containsAll(want) }.sortedBy { it.second.size - want.size }.map { it.first }
     }
     /** Pads numbers so that Chapter 2 sorts before Chapter 10. */
