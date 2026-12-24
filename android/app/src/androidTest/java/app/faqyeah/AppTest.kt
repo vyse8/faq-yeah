@@ -1,0 +1,113 @@
+package app.faqyeah
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.PixelCopy
+import android.view.WindowManager
+import android.webkit.WebView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONTokener
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Runs on a real Android system. The second-screen tests need a simulated 1240x1080 display, which CI turns on. */
+@RunWith(AndroidJUnit4::class)
+class AppTest {
+    private val ins: Instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = ins.targetContext
+    private fun <T> main(f: () -> T): T { var r: Result<T>? = null; ins.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
+    private fun until(what: String, secs: Int = 25, f: () -> Boolean) { val end = System.currentTimeMillis() + secs * 1000; while (System.currentTimeMillis() < end) { if (runCatching(f).getOrDefault(false)) return; Thread.sleep(150) }; fail("Timed out: $what. Screen: ${runCatching { js("document.body.innerText.slice(0,300)") }.getOrNull()}") }
+    private fun js(code: String, w: WebView = ReaderActivity.current!!.web): String { val l = CountDownLatch(1); var v = "null"; main { w.evaluateJavascript(code) { v = it; l.countDown() } }; assertTrue("page did not answer", l.await(10, TimeUnit.SECONDS)); return (JSONTokener(v).nextValue() ?: "null").toString() }
+    private val section get() = js("document.querySelector('#where b').textContent")
+    private val screens get() = app.getSystemService(DisplayManager::class.java).displays
+
+    private fun open() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("reader starts") { ReaderActivity.current != null && js("!!window.App") == "true" }; js("App.ready.then(()=>window.up=1)&&0"); until("library loads") { js("window.up") == "1" } }
+    private fun close() { ReaderActivity.current?.let { a -> main { a.finishAndRemoveTask() }; until("reader closes") { ReaderActivity.current == null } } }
+    private fun shot(name: String, a: Activity = ReaderActivity.current!!) {
+        Thread.sleep(700); val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val l = CountDownLatch(1)
+        PixelCopy.request(a.window, b, { l.countDown() }, Handler(Looper.getMainLooper())); l.await(5, TimeUnit.SECONDS)
+        File(app.getExternalFilesDir("shots"), "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private fun page(game: String, body: String, type: String = "text") = Inbox.page(app, org.json.JSONObject().put("type", type).put("title", game).put("url", "https://t/$game").put("game", game).put("name", "Guide").put("body", body))
+    private val two = "x\n\n====================\nFIRST AREA\n====================\n\nGo in.\n\n====================\nSunken Vault\n====================\n\nTake the key.\n"
+
+    @Before fun setUp() { app.prefs.edit().clear().commit(); Inbox.dir(app).listFiles()?.forEach { it.delete() } }
+    @After fun tearDown() { runCatching { close() } }
+
+    @Test fun opensOffline() { open(); assertEquals("true", js("App.native")); assertEquals("Saltlight Harbor", section); assertEquals("true", js("document.fonts.check('16px Overpass')")); shot("reader") }
+
+    @Test fun progressSurvivesRestart() {
+        open(); page("Restart Quest", two); main { ReaderActivity.current!!.send("inbox", null) }; until("import") { js("document.querySelector('#where small').textContent").contains("of 3") }
+        js("App.act('next')"); js("document.querySelector('.st').click()"); val at = section; Thread.sleep(800); close(); open()
+        assertEquals(at, section); assertEquals("true", js("!!document.querySelector('.st.done')"))
+    }
+
+    @Test fun controllerButtonsReachTheGuide() {
+        open(); val a = ReaderActivity.current!!
+        fun press(code: Int) { for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) main { a.dispatchKeyEvent(KeyEvent(0, 0, act, code, 0, 0, 0, 0, 0, InputDevice.SOURCE_GAMEPAD)) } }
+        val first = section; press(KeyEvent.KEYCODE_BUTTON_R1); until("R1") { section != first }; press(KeyEvent.KEYCODE_BUTTON_L1); until("L1") { section == first }
+        press(KeyEvent.KEYCODE_BUTTON_Y); until("Y opens maps") { js("document.querySelector('#body h2').textContent") == "Maps and tables" }; press(KeyEvent.KEYCODE_BUTTON_B); until("B goes back") { js("document.querySelector('#head').hidden") == "false" }
+    }
+
+    @Test fun opensOnTheSmallerScreenAndLeavesButtonsWithTheGame() {
+        assumeTrue("needs a second display", screens.size > 1); val small = Screens.preferred(app)!!; open(); val a = ReaderActivity.current!!
+        assertEquals("on the smaller screen", small, a.screen())
+        val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        assertTrue("game keeps the buttons", main { a.window.attributes.flags } and flag != 0); assertEquals("true", js("!!document.querySelector('.pad')")); shot("second-screen")
+        js("document.querySelector('.pad').click()"); until("Pad switches to the guide") { main { a.window.attributes.flags } and flag == 0 }
+        js("document.querySelector('.pad').click()"); until("and back") { main { a.window.attributes.flags } and flag != 0 }
+        js("Native.typing(true)"); until("typing takes focus") { main { a.window.attributes.flags } and flag == 0 }; js("Native.typing(false)"); until("and returns it") { main { a.window.attributes.flags } and flag != 0 }
+        js("Native.move()"); until("moves to the other screen") { ReaderActivity.current.let { it != null && it !== a && it.screen() != small } }
+    }
+
+    @Test fun autoPlacementCanBeTurnedOff() { app.prefs.edit().putBoolean("auto", false).commit(); open(); assertEquals(0, ReaderActivity.current!!.screen()) }
+
+    @Test fun followsRetroArch() {
+        DatagramSocket(55355).use { s ->
+            Thread { runCatching { while (true) { val p = DatagramPacket(ByteArray(64), 64); s.receive(p); val r = "GET_STATUS PLAYING game_boy_advance,Deep Quest (USA),crc32=1a2b3c4d".toByteArray(); s.send(DatagramPacket(r, r.size, p.address, p.port)) } } }.start()
+            page("Deep Quest", two); page("Other Game", two.replace("Vault", "Tower")); open(); until("switches to the game's guide") { js("document.querySelector('#toast').textContent").contains("Now playing Deep Quest") || js("document.body.innerText").contains("Now playing") }
+        }
+    }
+
+    @Test fun savesAPageWithItsPictures() {
+        val png = android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", 0)
+        val text = "Walk north through the trees until you see the old stone well. ".repeat(8)
+        val html = "<html><head><title>Paper Kingdom/Castle - Test Wiki</title></head><body><nav>menu</nav><article><h2>Castle</h2><p>$text</p><img src='/map.png' width='300' height='200' alt='Castle map'><h2>Dungeon</h2><p>$text</p></article></body></html>"
+        ServerSocket(0).use { srv ->
+            Thread { runCatching { while (true) srv.accept().use { c -> val line = c.getInputStream().bufferedReader().readLine().orEmpty(); val isPng = "map.png" in line; val b = if (isPng) png else html.toByteArray(); c.getOutputStream().run { write("HTTP/1.1 200 OK\r\nContent-Type: ${if (isPng) "image/png" else "text/html"}\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(b); flush() } } } }.start()
+            open(); val mon = ins.addMonitor(BrowserActivity::class.java.name, null, false); val url = "http://127.0.0.1:${srv.localPort}/guide"; js("Native.openBrowser('$url','')")
+            val b = ins.waitForMonitorWithTimeout(mon, 15000) as BrowserActivity; until("page loads") { js("document.readyState==='complete'&&!!document.querySelector('img').naturalWidth", b.web) == "true" }; shot("browser", b)
+            val out = js(app.assets.open("extract.js").bufferedReader().readText(), b.web); val o = org.json.JSONObject(out); assertEquals("html", o.getString("type"))
+            main { b.store(o.put("game", "Paper Kingdom").put("name", "Castle"), "test", false) }; until("page is stored") { Inbox.list(app).contains("page") }; main { b.finish() }
+        }
+        until("guide opens with its picture") { js("!!document.querySelector('.pic img')&&document.querySelector('.pic img').src.startsWith('data:image/png')") == "true" }; assertEquals("Castle", section); shot("saved-page")
+    }
+
+    @Test fun opensASharedPdf() {
+        val doc = android.graphics.pdf.PdfDocument(); for (i in 1..2) { val p = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(600, 800, i).create()); p.canvas.drawText("Page $i of a manual", 60f, 80f, android.graphics.Paint().apply { textSize = 32f }); doc.finishPage(p) }
+        val r = app.contentResolver; val u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, "manual-${System.currentTimeMillis()}.pdf"); put(MediaStore.Downloads.MIME_TYPE, "application/pdf") })!!
+        r.openOutputStream(u)!!.use { doc.writeTo(it) }
+        app.startActivity(Intent(Intent.ACTION_SEND).setClass(app, ImportActivity::class.java).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        until("PDF opens") { js("!!document.querySelector('#sheet canvas')&&document.querySelector('#pn').textContent==='1/2'") == "true" }; shot("pdf"); r.delete(u, null, null)
+    }
+}

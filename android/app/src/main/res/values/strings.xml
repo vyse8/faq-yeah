@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FAQ Yeah</string>
+    <string name="import_label">Add to FAQ Yeah</string>
+    <string name="adding">Adding to FAQ Yeah</string>
+    <string name="nothing_to_add">There was nothing here to add.</string>
+    <string name="save_page">Save this guide</string>
+    <string name="save_title">Save this guide</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="add_to">Add to %1$s</string>
+    <string name="game">Game</string>
+    <string name="guide">Guide</string>
+    <string name="address_hint">Search or enter an address</string>
+    <string name="back">Back</string>
+    <string name="done">Done</string>
+    <string name="menu">Menu</string>
+    <string name="forward">Forward</string>
+    <string name="reload">Reload</string>
+    <string name="block_ads">Block ads</string>
+    <string name="open_outside">Open in another browser</string>
+    <string name="reading">Reading the page</string>
+    <string name="getting_pictures">Getting picture %1$d of %2$d</string>
+    <string name="saved">Saved. Open the next page to add it, or tap Done to read.</string>
+    <string name="saved_file">Saved %1$s. Tap Done to read.</string>
+    <string name="downloading">Getting %1$s</string>
+    <string name="save_failed">That could not be saved. Check your connection and try again.</string>
+    <string name="page_empty">There is no guide text on this page yet. Wait for it to finish loading.</string>
+    <string name="file_link">This link can only be saved from the page itself.</string>
+</resources>

@@ -1,0 +1,111 @@
+"""Drives the reader in a real browser: python3 tests/ui.py [folder for screenshots]"""
+import asyncio, functools, http.server, io, json, pathlib, sys, threading, zipfile, zlib, struct
+from playwright.async_api import async_playwright
+ROOT = pathlib.Path(__file__).resolve().parent.parent / 'web'
+SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
+
+def png(w, h, rgb):
+    raw = b''.join(b'\0' + bytes(rgb) * w for _ in range(h)); c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    return b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(raw)) + c(b'IEND', b'')
+def pdf(texts):
+    objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[%s]/Count %d>>' % (' '.join(f'{4 + i * 2} 0 R' for i in range(len(texts))), len(texts)), '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+    for i, t in enumerate(texts):
+        s = f'BT /F1 24 Tf 60 700 Td ({t}) Tj ET'; objs += [f'<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents {5 + i * 2} 0 R>>', f'<</Length {len(s)}>>stream\n{s}\nendstream']
+    out, at = '%PDF-1.4\n', []
+    for i, o in enumerate(objs): at.append(len(out)); out += f'{i + 1} 0 obj{o}endobj\n'
+    x = len(out); out += f'xref\n0 {len(objs) + 1}\n0000000000 65535 f \n' + ''.join(f'{a:010d} 00000 n \n' for a in at) + f'trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{x}\n%%EOF'
+    return out.encode()
+def cbz(n):
+    b = io.BytesIO(); z = zipfile.ZipFile(b, 'w')
+    for i in [10, 2, 1][:n]: z.writestr(f'p{i}.png', png(60 + i, 90, (i * 20, 90, 160)))
+    z.close(); return b.getvalue()
+
+STUB = """window.calls=[];window.box=[];window.Native=new Proxy({},{get:(t,k)=>k==='info'?()=>JSON.stringify({companion:true,displays:2,version:'test',raUser:''}):k==='inbox'?()=>JSON.stringify(window.box):k==='inboxDone'?f=>{window.box=window.box.filter(x=>x.file!==f);calls.push(['inboxDone',f])}:(...a)=>{calls.push([k,...a])}});"""
+ok = 0
+def check(name, cond, got=''):
+    global ok
+    if not cond: raise SystemExit(f'FAILED: {name} {got}')
+    ok += 1; print('ok', name)
+
+async def main():
+    h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT)); h.log_message = lambda *a: None
+    class H(http.server.SimpleHTTPRequestHandler):
+        def __init__(s, *a): super().__init__(*a, directory=str(ROOT))
+        def log_message(s, *a): pass
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f'http://localhost:{srv.server_port}/index.html'
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); errs = []
+        async def page(w, h, stub=False):
+            c = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, has_touch=True); pg = await c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+            if stub: await pg.add_init_script(STUB)
+            await pg.goto(base); await pg.evaluate('App.ready'); return pg
+        async def shot(pg, n):
+            if SHOTS: await pg.wait_for_timeout(200); await pg.screenshot(path=str(SHOTS / f'{n}.png'))
+        async def nav(pg, v): await pg.click(f'#rail [data-v={v}]')
+        async def addf(pg, name, data, mime='application/octet-stream', game=''):
+            await nav(pg, 'games'); await pg.fill('#gname', game); await pg.set_input_files('#file', [{'name': name, 'mimeType': mime, 'buffer': data}])
+        title = lambda pg: pg.inner_text('#where b')
+
+        # the Thor's bottom screen, running as the Android app would
+        t = await page(478, 415, True)
+        check('no demo in the app', await t.is_hidden('#game')); await shot(t, 'thor-read')
+        await t.click('#mode'); await shot(t, 'thor-step'); await t.click('#step .big')
+        check('step view advances', 'net loft' in await t.inner_text('#step .now'))
+        await t.evaluate("App.fromNative('act','up')"); check('undo with the D-pad', 'ferryman' in await t.inner_text('#step .now'))
+        await t.evaluate("App.fromNative('act','mode')"); await t.evaluate("App.fromNative('act','next')"); check('R1 changes section', await title(t) == 'Mosswood')
+        await t.click('.pad'); check('pad switch reaches Android', await t.evaluate("JSON.parse(calls.filter(c=>c[0]==='set').pop()[1]).pad") is False); await shot(t, 'thor-pad')
+        body = 'x\n\n==============================\nFIRST AREA\n==============================\n\nGo in.\n\n==============================\nSunken Vault\n==============================\n\nTake the key.\n'
+        async def inbox(item, payload, ct='application/json'):
+            await t.route('**/inbox/**', lambda r: r.fulfill(body=payload, content_type=ct)); await t.evaluate("i=>{box=[i];return App.fromNative('inbox')}", item); await t.wait_for_function('box.length===0'); await t.unroute('**/inbox/**')
+        await inbox({'file': 'a.json', 'kind': 'page'}, json.dumps({'type': 'text', 'title': 'T', 'game': 'Deep Quest', 'name': 'Walkthrough', 'url': 'https://x/1', 'body': body}))
+        check('a page saved in the browser opens', 'Section' not in await title(t) and 'Found 3 sections' in await t.inner_text('#toast'), await t.inner_text('#toast'))
+        await t.evaluate("App.fromNative('place','Exploring the Sunken Vault')"); check('guide follows Rich Presence', await title(t) == 'Sunken Vault')
+        await t.click('#toast button'); check('and can be undone', await title(t) != 'Sunken Vault')
+        await inbox({'file': 'b.json', 'kind': 'page'}, json.dumps({'type': 'text', 'into': 'https://x/1', 'url': 'https://x/2', 'title': 'T', 'body': body.replace('Sunken Vault', 'High Tower')}))
+        check('a second page joins the first', await t.evaluate("document.querySelector('#where small').textContent.includes('of 5') || document.querySelector('#where small').textContent.includes('of 6')"), await t.inner_text('#where small'))
+        await inbox({'file': 'c.pdf', 'kind': 'file', 'name': 'Magazine.pdf', 'mime': ''}, pdf(['Chapter one', 'The hidden lantern', 'End']), 'application/pdf')
+        await t.wait_for_selector('#sheet canvas'); check('PDF fills the reading area', await t.is_visible('#view.main') and await t.is_visible('#rail')); await shot(t, 'thor-pdf')
+        await t.evaluate("App.fromNative('act','next')"); await t.wait_for_function("document.querySelector('#pn').textContent==='2/3'"); check('R1 turns PDF pages', True)
+        await nav(t, 'find'); await t.fill('#q', 'lantern'); await t.wait_for_selector('[data-page="2"]'); await t.click('[data-page="2"]'); await t.wait_for_selector('#sheet canvas'); check('PDF search opens the page', await t.inner_text('#pn') == '2/3')
+        await t.evaluate("App.fromNative('game','Deep Quest (USA)')"); check('switches guide with the game', 'Now playing Deep Quest' in await t.inner_text('#toast'))
+        await nav(t, 'games'); await t.fill('#gname', 'Deep & Quest'); await t.click('[data-src="0"]'); check('source search is encoded', await t.evaluate("calls.filter(c=>c[0]==='openBrowser').pop()[1]") == 'https://gamefaqs.gamespot.com/search?game=Deep%20%26%20Quest')
+        await t.click('#backup'); await t.wait_for_function("calls.some(c=>c[0]==='saveEnd')"); z = await t.evaluate("calls.filter(c=>c[0]==='saveChunk').map(c=>c[1]).join('')")
+        import base64; zb = base64.b64decode(z); names = zipfile.ZipFile(io.BytesIO(zb)).namelist(); check('backup holds every guide', len(names) == 3, names); await shot(t, 'thor-games')
+        await nav(t, 'look'); await shot(t, 'thor-look')
+        await t.fill('#rauser', 'someone'); await t.fill('#rakey', 'k'); await t.click('#rasave'); check('RetroAchievements details go to Android', await t.evaluate("calls.some(c=>c[0]==='ra'&&c[1]==='someone')")); check('and the key is not kept on the page', await t.input_value('#rakey') == '')
+
+        # a phone with the demo
+        f = await page(390, 780); await shot(f, 'phone')
+        await f.click('#gr'); await f.wait_for_function("document.querySelector('#where b').textContent==='Mosswood'", timeout=9000); check('demo game moves the guide', True)
+        await f.click('#where'); check('later names are hidden', await f.locator('.row >> text=Name hidden').count() == 2); await shot(f, 'phone-sections')
+        await nav(f, 'games'); await f.set_input_files('#file', [{'name': 'backup.zip', 'mimeType': 'application/zip', 'buffer': zb}]); await f.wait_for_function("document.querySelector('#toast').textContent.includes('Restored 2')"); check('restore on another device', True)
+        await f.click('text=Walkthrough >> nth=0')
+        evil = b'<!-- saved --><html><body><h1>Cave</h1><p>Hit <b>it</b>.</p><ul><li>a</li><li>b</li></ul><pre>+--+\n|  |\n+--+</pre><img src=x onerror="window.bad=1"><script>window.bad=1</script><img alt="map" src="data:image/png;base64,' + __import__('base64').b64encode(png(40, 30, (9, 9, 200))) + b'"></body></html>'
+        await addf(f, 'saved', evil, 'text/plain', 'Cave game'); await f.wait_for_selector('.pic img'); check('HTML without an extension is recognised', await title(f) == 'Cave'); check('scripts in guides never run', await f.evaluate('window.bad') is None)
+        await f.click('.pic'); await f.click('#zp'); box = await f.locator('#sheet').bounding_box(); await f.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); check('pins drop', await f.locator('.pin').count() == 1); await f.click('#zc')
+        await f.wait_for_timeout(500); await f.reload(); await f.evaluate('App.ready'); await f.wait_for_selector('.pic img'); check('library survives a reload', await title(f) == 'Cave'); await f.click('.pic'); await f.wait_for_selector('.pin'); check('so do pins', True); await f.click('#zc')
+        await addf(f, 'maps.cbz', cbz(3), game='Cave game'); await f.wait_for_selector('#sheet img'); check('CBZ opens in reading order', await f.evaluate("document.querySelector('#sheet img').naturalWidth") == 61 and await f.inner_text('#pn') == '1/3')
+        await addf(f, 'latin.txt', 'Caf\u00e9 is north.'.encode('cp1252')); await f.wait_for_selector('.st'); check('old text encodings', 'Caf\u00e9' in await f.inner_text('.st'))
+        await addf(f, 'junk.bin', b'\0\1\2\3' * 50); await f.wait_for_function("document.querySelector('#toast').textContent.includes('not a guide')"); check('unknown files are refused', True)
+        await addf(f, 'broken.pdf', b'%PDF-1.4 nope'); await f.wait_for_function("document.querySelector('#body').textContent.includes('could not be opened')"); check('a damaged PDF says so', True)
+        n = await f.evaluate("(document.querySelector('#rail [data-v=games]').click(),document.querySelectorAll('[data-del]').length)"); await f.click('[data-del] >> nth=0'); await f.click('#toast button'); await f.wait_for_timeout(150); check('remove can be undone', await f.locator('[data-del]').count() == n)
+
+        # a foldable, open both ways and then shut
+        d = await page(673, 841); await shot(d, 'fold-tall'); check('map above the text on a tall fold', await d.evaluate("document.body.classList.contains('above')"))
+        await d.set_viewport_size({'width': 930, 'height': 700}); await d.wait_for_timeout(200); await shot(d, 'fold-wide'); check('map beside the text on a wide fold', await d.evaluate("document.body.classList.contains('beside')"))
+        await d.click('#next'); await d.wait_for_timeout(100); check('sections without a map use the whole screen', await d.is_hidden('#view')); await d.click('#next')
+        await d.set_viewport_size({'width': 390, 'height': 844}); await d.wait_for_timeout(200); check('folding shut keeps your place', await title(d) == 'Tidal Cave' and await d.is_hidden('#view'))
+        for w, h in [(320, 480), (478, 415), (673, 841), (1280, 800)]:
+            await d.set_viewport_size({'width': w, 'height': h})
+            for v in ['guide', 'maps', 'find', 'games', 'look']: await nav(d, v); check(f'{v} fits {w}x{h}', await d.evaluate('Math.max(document.documentElement.scrollWidth-innerWidth, document.querySelector("#body").scrollWidth-document.querySelector("#body").clientWidth)') <= 0)
+
+        # saving pages from sites, against layouts like the real ones
+        e = await b.new_page(); js = (ROOT / 'extract.js').read_text(); long = 'Walk north through the trees until you see the well. ' * 12
+        async def ex(html): await e.set_content(html); return json.loads(await e.evaluate(js))
+        r = await ex(f'<title>G</title><nav>{long}</nav><div id=faqwrap><pre>{long}\n  +--+\n  |  |</pre><pre>{long}</pre></div><footer>{long}</footer>'); check('plain text guide page', r['type'] == 'text' and '|  |' in r['body'] and r['body'].count('Walk') == 24)
+        r = await ex(f'<title>W</title><div id=content>{long}<div id="mw-content-text"><h2>Area<span class="mw-editsection">[edit]</span></h2><p onclick="x()">{long}</p><img src="https://example.invalid/m.png" width=300><img src="https://example.invalid/i.gif" width=16><script>1</script><div class="ads">Buy</div><div style="display:none">hidden</div></div></div>')
+        check('wiki page', r['type'] == 'html' and r['imgs'] == ['https://example.invalid/m.png'] and 'faq-img:0' in r['body'] and not any(x in r['body'] for x in ['onclick', 'edit]', 'script', 'Buy', 'hidden']), r)
+        check('no page errors', not errs, errs); await b.close()
+    print(f'{ok} checks passed')
+asyncio.run(main())

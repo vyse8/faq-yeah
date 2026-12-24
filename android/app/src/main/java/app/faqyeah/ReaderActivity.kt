@@ -1,0 +1,210 @@
+package app.faqyeah
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.abs
+
+/** Shows the reader, and decides who gets the buttons: this window or the game on the other screen. */
+class ReaderActivity : Activity() {
+    lateinit var web: WebView; private set
+    private lateinit var watcher: GameWatcher
+    private val ui = Handler(Looper.getMainLooper())
+    private var typing = false
+    private var keyboardUp = false
+    private var picker: ValueCallback<Array<Uri>>? = null
+    private var saving: File? = null
+    private var out: FileOutputStream? = null
+
+    @Suppress("DEPRECATION")
+    fun screen(): Int = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay)?.displayId ?: 0
+    private fun screens() = Screens.all(this).size
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        current = this
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        web = WebView(this)
+        root.addView(web); setContentView(root)
+        root.setOnApplyWindowInsetsListener { v, insets -> pad(v, insets); insets.consumeAll() }
+
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/inbox/", WebViewAssetLoader.InternalStoragePathHandler(this, Inbox.dir(this)))
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        web.setBackgroundColor(0xFF000000.toInt())
+        web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; textZoom = 100; allowFileAccess = false; allowContentAccess = false; setSupportZoom(false) }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                val res = loader.shouldInterceptRequest(r.url)
+                if (res == null) return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), null)   // the reader itself never goes online
+                if (r.url.path.orEmpty().endsWith(".html")) res.responseHeaders = mapOf("Content-Security-Policy" to CSP)
+                return res
+            }
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { BrowserActivity.open(this@ReaderActivity, r.url.toString(), ""); return true }
+            override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { recreate(); return true }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                picker?.onReceiveValue(null); picker = cb
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                return try { startActivityForResult(i, PICK); true } catch (e: Exception) { picker = null; false }
+            }
+        }
+        web.addJavascriptInterface(Bridge(), "Native")
+        watcher = GameWatcher(this) { type, value -> ui.post { send(type, value) } }
+        focusRule()
+        (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(displays, ui)
+        web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+    }
+
+    override fun onStart() { super.onStart(); watcher.start() }
+    override fun onStop() { watcher.stop(); super.onStop() }
+    override fun onResume() { super.onResume(); web.onResume(); send("inbox", null) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); send("inbox", null) }
+    override fun onDestroy() {
+        (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displays)
+        if (current === this) current = null
+        watcher.stop(); (web.parent as? FrameLayout)?.removeView(web); web.destroy(); super.onDestroy()
+    }
+
+    private val displays = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = changed(); override fun onDisplayRemoved(id: Int) = changed(); override fun onDisplayChanged(id: Int) {}
+        private fun changed() { focusRule(); send("info", info()) }
+    }
+    private fun info() = JSONObject().put("companion", screens() > 1).put("displays", screens()).put("version", BuildConfig.VERSION_NAME).put("raUser", prefs.getString("raUser", ""))
+
+    fun send(type: String, value: Any?) {
+        val v = when (value) { null -> "null"; is JSONObject -> value.toString(); else -> JSONObject.quote(value.toString()) }
+        web.evaluateJavascript("window.App&&App.fromNative(${JSONObject.quote(type)},$v)", null)
+    }
+
+    /* ---- who gets the buttons ---- */
+    /**
+     * With two screens, touching a screen normally moves the controller to it. A window that cannot take focus still gets
+     * touches, so the guide can be tapped and scrolled while the game keeps the buttons.
+     */
+    fun focusRule() {
+        val f = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        if (screens() > 1 && prefs.getBoolean("pad", true) && !typing) window.addFlags(f) else window.clearFlags(f)
+        if (prefs.getBoolean("awake", false)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    private fun typing(on: Boolean) {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        if (typing == on) return
+        typing = on; focusRule()
+        if (on) { web.requestFocus(); if (hasWindowFocus()) ui.postDelayed({ if (typing) imm.showSoftInput(web, 0) }, 120) }
+        else imm.hideSoftInputFromWindow(web.windowToken, 0)
+    }
+    override fun onWindowFocusChanged(has: Boolean) {
+        super.onWindowFocusChanged(has)
+        if (has && typing) ui.postDelayed({ if (typing) (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(web, 0) }, 120)
+    }
+    @Suppress("DEPRECATION")
+    private fun pad(v: android.view.View, i: WindowInsets) {
+        val up: Boolean
+        if (Build.VERSION.SDK_INT >= 30) {
+            val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); v.setPadding(b.left, b.top, b.right, b.bottom); up = i.isVisible(WindowInsets.Type.ime())
+        } else { v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom); up = i.systemWindowInsetBottom > resources.displayMetrics.heightPixels / 5 }
+        if (keyboardUp && !up) typing(false)          // closing the keyboard gives the buttons back to the game
+        keyboardUp = up
+    }
+    @Suppress("DEPRECATION")
+    private fun WindowInsets.consumeAll(): WindowInsets = if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else consumeSystemWindowInsets()
+
+    /* ---- controller ---- */
+    private fun fromPad(e: KeyEvent) = KeyEvent.isGamepadButton(e.keyCode) || e.isFromSource(InputDevice.SOURCE_GAMEPAD) || e.isFromSource(InputDevice.SOURCE_JOYSTICK)
+    private fun act(a: String) = web.evaluateJavascript("window.App&&App.act('$a')", null)
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        val a = if (!fromPad(e)) null else when (e.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> "ok"; KeyEvent.KEYCODE_BUTTON_B -> "back"; KeyEvent.KEYCODE_BUTTON_X -> "mode"; KeyEvent.KEYCODE_BUTTON_Y -> "maps"
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_DPAD_LEFT -> "prev"; KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_DPAD_RIGHT -> "next"
+            KeyEvent.KEYCODE_DPAD_UP -> "up"; KeyEvent.KEYCODE_DPAD_DOWN -> "down"; else -> null
+        } ?: return super.dispatchKeyEvent(e)
+        if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || a == "up" || a == "down")) act(a)
+        return true
+    }
+    private var hatX = 0; private var hatY = 0; private var stick = 0f
+    private val scroller = object : Runnable { override fun run() { if (stick != 0f) { send("scroll", (stick * 22).toInt()); ui.postDelayed(this, 16) } } }
+    override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || e.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(e)
+        val x = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)); val y = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y))
+        if (x != hatX) { hatX = x; if (x != 0) act(if (x < 0) "prev" else "next") }
+        if (y != hatY) { hatY = y; if (y != 0) act(if (y < 0) "up" else "down") }
+        val s = listOf(e.getAxisValue(MotionEvent.AXIS_Y), e.getAxisValue(MotionEvent.AXIS_RZ)).maxByOrNull { abs(it) }!!
+        val was = stick; stick = if (abs(s) < .2f) 0f else s; if (was == 0f && stick != 0f) ui.post(scroller)
+        return true
+    }
+    @Deprecated("Back walks through the reader's own views first")
+    override fun onBackPressed() = web.evaluateJavascript("!!(window.App&&App.act('back'))") { if (it != "true") moveTaskToBack(true) }
+
+    @Deprecated("Plain activity results keep the app free of extra libraries")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code == PICK) {
+            val clip = data?.clipData
+            val uris = when { result != RESULT_OK || data == null -> null; clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }; else -> data.data?.let { arrayOf(it) } }
+            picker?.onReceiveValue(uris); picker = null
+        } else if (code == SAVE) {
+            val f = saving; val to = data?.data; saving = null; if (f == null) return
+            if (result != RESULT_OK || to == null) { f.delete(); return }
+            Thread {
+                val ok = runCatching { contentResolver.openOutputStream(to)!!.use { o -> f.inputStream().use { it.copyTo(o) } } }.isSuccess; f.delete()
+                ui.post { send("toast", if (ok) "Backup saved." else "The backup could not be written there.") }
+            }.start()
+        }
+    }
+
+    /** Everything the reader page may ask Android to do. Only the app's own page is ever loaded in this WebView. */
+    inner class Bridge {
+        @JavascriptInterface fun info(): String = this@ReaderActivity.info().toString()
+        @JavascriptInterface fun set(json: String) {
+            val o = JSONObject(json); prefs.edit().apply { for (k in listOf("pad", "auto", "awake", "follow")) if (o.has(k)) putBoolean(k, o.getBoolean(k)) }.apply(); ui.post { focusRule() }
+        }
+        @JavascriptInterface fun typing(on: Boolean) { ui.post { this@ReaderActivity.typing(on) } }
+        @JavascriptInterface fun move() { ui.post { Screens.move(this@ReaderActivity) } }
+        @JavascriptInterface fun openBrowser(url: String, game: String) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game) } }
+        @JavascriptInterface fun inbox(): String = Inbox.list(this@ReaderActivity)
+        @JavascriptInterface fun inboxDone(name: String) = Inbox.done(this@ReaderActivity, name)
+        @JavascriptInterface fun ra(user: String, key: String) { prefs.edit().putString("raUser", user).putString("raKey", key).apply(); watcher.signedIn() }
+        @JavascriptInterface fun saveBegin(name: String) { saving = File(cacheDir, Regex("[^\\w.-]").replace(name, "_")); out = FileOutputStream(saving!!) }
+        @JavascriptInterface fun saveChunk(b64: String) { out?.write(Base64.decode(b64, Base64.DEFAULT)) }
+        @JavascriptInterface fun saveEnd() {
+            out?.close(); out = null; val f = saving ?: return
+            ui.post { try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, f.name), SAVE) } catch (e: Exception) { send("toast", "This device has no file picker to save with.") } }
+        }
+    }
+
+    companion object {
+        /** The open reader, if there is one. Cleared in onDestroy. */
+        @SuppressLint("StaticFieldLeak") var current: ReaderActivity? = null; private set
+        private const val PICK = 1; private const val SAVE = 2
+        private const val CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+}

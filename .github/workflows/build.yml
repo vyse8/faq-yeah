@@ -1,0 +1,73 @@
+name: Build
+on:
+  push: { branches: [main], tags: ['v*'] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: node --test tests/*.test.js
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: python tests/ui.py
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew testDebugUnitTest lintPreview assemblePreview --stacktrace
+        working-directory: android
+      - run: mkdir -p dist && cp android/app/build/outputs/apk/preview/app-preview.apk dist/FAQ-Yeah-preview.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: dist }
+
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 33, 35]        # Android 10, the Thor's Android 13, and the current target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: bash ../tests/device.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'device-${{ matrix.api }}', path: android/device-results }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [reader, apk, device]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: dist }
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.apk --prerelease --title "FAQ Yeah $GITHUB_REF_NAME" --notes-file RELEASE.md
+        env: { GH_TOKEN: '${{ github.token }}' }

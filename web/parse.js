@@ -1,0 +1,147 @@
+// Turns a plain-text or HTML walkthrough into sections of blocks.
+// Block kinds: step (prose or list item, reflowable), art (map, table, box: never reflowed).
+const Parse = (() => {
+  const DECOR = '>\\-=*~#<+|:.\\[\\]_';
+  const BANNER = new RegExp(`^\\s*(o?[${DECOR}]{2,}[\\s${DECOR}]*)([A-Za-z0-9("'].*?)(\\s*[${DECOR}]{2,}[\\s${DECOR}]*o?)\\s*$`);
+  const letters = s => (s.match(/[A-Za-z\u00c0-\uffff]/g) || []).length;
+  const WARN = /\b(missable|only chance|point of no return|permanently|can(?:'|no)t (?:come|go|get) back|before (?:you )?leav(?:e|ing)|miss (?:it|this|these) (?:for good|forever)|gone for good|lost forever)\b/i;
+
+  function isRule(l) {
+    const t = l.trim().replace(/\s/g, '');
+    if (t.length < 12) return false;
+    const c = {}; for (const ch of t) c[ch] = (c[ch] || 0) + 1;
+    const [ch, n] = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+    return '-=_*~#.+\u2500\u2550'.includes(ch) && n / t.length >= .85;
+  }
+  function banner(l) {
+    const m = l.match(BANNER); if (!m) return null;
+    const t = m[2].trim(), d = (m[1] + m[3]).replace(/\s/g, '').length;
+    if (d < 8 || letters(t) < 3 || t.length > 60 || / {3,}|[|_\\]/.test(t)) return null;
+    return t;
+  }
+  const NUM = /^\s*(?:\[?\(?(?:\d+|[IVX]+)(?:[.\-]\d+|[.\-][A-Z])*[\]).:]*)\s+([A-Z(].{2,52})$/;
+  const LIST = /^\s*(?:[-*\u2022+]|\d{1,2}[.)])\s+(?=\S)/;
+  function artLine(l) {
+    const t = l.replace(/\s/g, ''); if (!t) return false;
+    const sym = (t.match(/[|_\/\\<>=+*#~^`{}\[\]\u2500-\u25ff-]/g) || []).length / t.length;
+    return sym > .3 || /\S {3,}\S/.test(l.trimEnd()) && !/[.!?:]\s{3,}\S/.test(l);
+  }
+  const clean = t => t.replace(/\s+/g, ' ').trim();
+
+  function text(src) {
+    const L = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map(l => l.trimEnd());
+    const out = [{ title: 'Start', blocks: [] }];
+    const cur = () => out[out.length - 1];
+    const open = t => {
+      t = clean(t);
+      if (cur().title.toLowerCase() === t.toLowerCase()) return;      // same banner above and below a map
+      if (!cur().blocks.length && out.length > 1) { cur().title += ': ' + t; return; }
+      out.push({ title: t, blocks: [] });
+    };
+    const blank = i => i < 0 || i >= L.length || !L[i].trim();
+    let i = 0;
+    while (i < L.length) {
+      const l = L[i];
+      if (!l.trim()) { i++; continue; }
+      const b = banner(l);
+      if (b) { open(b); i++; continue; }
+      const nx = L[i + 1] || '';
+      if (isRule(l) && !(l.includes('_') && nx.trim() && artLine(nx) && !banner(nx) && !isRule(nx))) { i++; continue; }
+      const s = l.trim();
+      const alone = (blank(i - 1) || isRule(L[i - 1])) && (blank(i + 1) || isRule(L[i + 1]));
+      const under = i + 1 < L.length && isRule(L[i + 1]);
+      if (s.length < 62 && letters(s) >= 3 && !artLine(l) && !/[,;]$/.test(s) &&
+        (under && alone && !/[.!?]$/.test(s) || alone && !/[.!?]$/.test(s) && (NUM.test(l) || s === s.toUpperCase() && letters(s) >= 4))) {
+        open(s); i++; continue;
+      }
+      // gather a chunk of non-blank lines
+      let j = i; const c = [];
+      while (j < L.length && L[j].trim() && !banner(L[j]) && !(j > i && isRule(L[j]) && !artLine(L[j - 1] || ''))) c.push(L[j++]);
+      if (!c.length) { i++; continue; }
+      const n = c.filter(artLine).length, prev = cur().blocks[cur().blocks.length - 1];
+      const joins = prev && prev.kind === 'art' && prev.end >= i - 2;
+      if (c.length >= 3 && n / c.length >= .5 || joins && n / c.length >= .5) {
+        if (joins) { prev.text += '\n'.repeat(i - prev.end + 1) + c.join('\n'); prev.end = j - 1; }
+        else cur().blocks.push({ kind: 'art', text: c.join('\n'), end: j - 1 });
+      } else {
+        let buf = [];
+        const flush = () => { if (buf.length) cur().blocks.push({ kind: 'step', text: clean(buf.join(' ')), raw: buf.length > 1 ? buf.join('\n') : undefined }); buf = []; };
+        const short = c.length > 2 && !c.some(x => LIST.test(x)) && c.every(x => x.trim().length < 44);
+        for (const x of c) {
+          if (LIST.test(x)) { flush(); buf.push(x.replace(LIST, '')); }
+          else { if (short) flush(); buf.push(x.trim()); }
+        }
+        flush();
+      }
+      i = Math.max(j, i + 1);
+    }
+    return finish(out);
+  }
+  function html(src) {
+    const d = new DOMParser().parseFromString(src, 'text/html');
+    d.querySelectorAll('script,style,nav,footer,aside,form,noscript,iframe').forEach(e => e.remove());
+    const out = [{ title: 'Start', blocks: [] }];
+    const add = (kind, t) => { if (t.trim()) out[out.length - 1].blocks.push({ kind, text: t }); };
+    const BLOCK = 'img,h1,h2,h3,h4,p,li,pre,table,div,section,article,ul,ol,blockquote,dl,dt,dd';
+    (function walk(el) {
+      let loose = '';
+      const flush = () => { add('step', clean(loose)); loose = ''; };
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) { loose += n.data; continue; }
+        if (n.nodeType !== 1) continue;
+        const k = n.tagName;
+        if (/^H[1-4]$/.test(k)) { flush(); if (clean(n.textContent)) out.push({ title: clean(n.textContent), blocks: [] }); }
+        else if (k === 'PRE') { flush(); for (const s of text(n.textContent)) { if (s.title !== 'Start') out.push({ title: s.title, blocks: [] }); out[out.length - 1].blocks.push(...s.blocks); } }
+        else if (k === 'TABLE') {
+          flush(); const R = [...n.rows].map(r => [...r.cells].map(c => clean(c.textContent))), w = [];
+          R.forEach(r => r.forEach((c, i) => w[i] = Math.max(w[i] || 0, c.length)));
+          add('art', R.map(r => r.map((c, i) => c.padEnd(w[i])).join('   ').trimEnd()).join('\n'));
+        }
+        else if (k === 'IMG') { if (/^data:image\/(png|jpe?g|gif|webp)/i.test(n.getAttribute('src') || '')) { flush(); out[out.length - 1].blocks.push({ kind: 'img', src: n.getAttribute('src'), text: clean(n.alt || '') }); } }
+        else if (k === 'BR') loose += ' ';
+        else if (n.matches(BLOCK)) { flush(); n.querySelector(BLOCK) ? walk(n) : add('step', clean(n.textContent)); }
+        else if (n.querySelector(BLOCK)) { flush(); walk(n); }
+        else loose += n.textContent;
+      }
+      flush();
+    })(d.body);
+    return finish(out);
+  }
+  function finish(out) {
+    const r = out.filter(s => s.blocks.length);
+    r.forEach(s => s.blocks.forEach(b => {
+      delete b.end;
+      if (b.kind === 'art') { const l = b.text.split('\n'), m = Math.min(...l.filter(x => x.trim()).map(x => x.search(/\S/))); b.text = l.map(x => x.slice(m)).join('\n').replace(/\s+$/, ''); }
+      else if (WARN.test(b.text)) b.warn = true;
+    }));
+    return r.length ? r : [{ title: 'Start', blocks: [{ kind: 'step', text: 'This file has no readable text.' }] }];
+  }
+  const STOP = new Set('the a an of in at to and on part chapter section'.split(' '));
+  // One-word titles too common to prove where the player is.
+  const VAGUE = new Set('start intro introduction items item boss bosses level levels time times lives stage world game end ending map maps shop shops story menu controls faq walkthrough credits version contents weapons enemies tips secrets'.split(' '));
+  const words = s => s.toLowerCase().replace(/[\u2019']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter(w => w && !STOP.has(w));
+  // Which section matches what the game says the player is doing? Returns an index or -1.
+  function match(place, sections, from = 0) {
+    const p = new Set(words(place)); let best = -1, top = 0;
+    sections.forEach((s, i) => {
+      const t = words(s.title).filter((w, n, a) => !(n === 0 && a.length > 1 && /^\d+$|^[ivx]+$/.test(w)));   // drop "3." or "IV."
+      if (!t.length || t.length === 1 && (VAGUE.has(t[0]) || t[0].length < 4)) return;
+      const cover = t.filter(w => p.has(w)).length / t.length; if (cover < .75) return;
+      const v = cover * Math.min(3, t.length) - Math.abs(i - from) * .001;
+      if (v > top) { top = v; best = i; }
+    });
+    return best;
+  }
+  // Is a ROM or service title the same game as a library entry? Numbers must agree, so II never matches III.
+  const ROMAN = { ii: '2', iii: '3', iv: '4', v: '5', vi: '6', vii: '7', viii: '8', ix: '9', xi: '11', xii: '12' };
+  const title = s => new Set(words(s.replace(/[([][^)\]]*[)\]]/g, ' ').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_/g, ' ')).map(w => ROMAN[w] || w));
+  function sameGame(a, b) {
+    const x = title(a), y = title(b); if (!x.size || !y.size) return false;
+    const num = s => [...s].filter(w => /^\d+$/.test(w)).sort().join();
+    if (num(x) !== num(y)) return false;
+    const small = x.size <= y.size ? x : y, big = small === x ? y : x, hit = [...small].filter(w => big.has(w)).length;
+    return hit === small.size && (small.size > 1 || big.size === 1 || [...small][0].length > 5);
+  }
+  return { text, html, match, sameGame };
+})();
+if (typeof module !== 'undefined') module.exports = Parse;
