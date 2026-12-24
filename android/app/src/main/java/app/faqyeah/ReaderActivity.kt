@@ -42,6 +42,7 @@ class ReaderActivity : Activity() {
     private var typing = false
     private var keyboardUp = false
     private val work = java.util.concurrent.Executors.newCachedThreadPool()
+    val art0 by lazy { Art(this) }; var artFrom: Art? = null; private val art get() = artFrom ?: art0
     var library = Library(); private var books = listOf<Library.Book>()
     private var picker: ValueCallback<Array<Uri>>? = null
     private var saving: File? = null
@@ -67,7 +68,7 @@ class ReaderActivity : Activity() {
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; textZoom = 100; allowFileAccess = false; allowContentAccess = false; setSupportZoom(false) }
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
-                r.url.path.orEmpty().let { p -> if (p.startsWith("/assets/ra/")) return badge(p) }
+                r.url.path.orEmpty().let { p -> if (p.startsWith("/assets/ra/")) return badge(p); if (p.startsWith("/assets/art/") || p.startsWith("/assets/wiki/")) return art.get(p.removePrefix("/assets/"))?.let { WebResourceResponse("image/jpeg", null, it) } ?: WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), null) }
                 val res = loader.shouldInterceptRequest(r.url)
                 if (res == null) return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), null)   // the reader itself never goes online
                 if (r.url.path.orEmpty().endsWith(".html")) res.responseHeaders = mapOf("Content-Security-Policy" to CSP)

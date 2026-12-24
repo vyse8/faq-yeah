@@ -61,3 +61,26 @@ test('built guides are validated', () => {
   const r = P.json(JSON.stringify([{ title: 'A', blocks: [{ kind: 'step', text: 'Go.' }, { kind: 'script', text: 'x' }, { kind: 'img', text: '', src: 'https://x/y.png' }] }]));
   assert.equal(r[0].blocks.length, 1);
 });
+const SHOPS = [RULE, 'DAZIL SHOPS: [SH02]', RULE, '', 'The town in the desert has three shops, and the prices are fair. Come back', 'after the attack for a better selection.', '', '- Leather Vest, 100G', '- Iron Vest, 450G', '- Aquasol S, 10G', '',
+  RULE, 'AVEH DESERT [WT05]', RULE, '', 'You wake up beside your machine. The desert is large but there is only one', 'way out of it.', '', '1. Walk east until you see the rocks.', '2. Talk to the old man twice.', '3. Buy the Iron Vest.', '', '[ ] Chest by the gate', '[ ] 200G under the bed', '',
+  RULE, 'VERSION HISTORY', RULE, '', '1. Fixed the maps', '2. Open to corrections'].join('\n');
+test('only things to do become checkboxes', () => {
+  const r = P.text(SHOPS), todo = s => s.blocks.filter(b => b.todo).map(b => b.text);
+  assert.deepEqual(titles(r), ['Dazil Shops', 'Aveh Desert', 'Version History']); assert.equal(r[0].full, 'DAZIL SHOPS: [SH02]');
+  assert.deepEqual(todo(r[0]), [], 'prices are not chores'); assert.equal(r[0].blocks.filter(b => b.li).length, 3);
+  assert.deepEqual(todo(r[1]), ['Walk east until you see the rocks.', 'Talk to the old man twice.', 'Buy the Iron Vest.', 'Chest by the gate', '200G under the bed']);
+  assert.deepEqual(todo(r[2]), []); assert.equal(todo(P.text('Go north.\n\nTake the key.')[0]).length, 0, 'paragraphs are for reading');
+});
+test('titles are tidied without losing meaning', () => {
+  for (const [a, b] of [['THE TOWER OF BABEL [WT-14]', 'The Tower of Babel'], ['IV. KISLEV', 'IV. Kislev'], ['Items (Disc 2)', 'Items (Disc 2)'], ['Mosswood', 'Mosswood'], ["DAN'S HOUSE:", "Dan's House"], ['HP AND EP', 'HP and EP'], ['Boss: Redrum', 'Boss: Redrum']]) assert.equal(P.tidy(a), b);
+});
+test('covers: right game, right console, never the wrong number', async () => {
+  global.Parse = P; const C = require('../web/covers.js'); await C.load(fs.readFileSync(path.join(__dirname, '../web/covers.txt'), 'utf8'));
+  const b = (n, on = '') => decodeURIComponent(C.best(n, on));
+  assert.equal(b('Xenogears'), 'art/Sony - PlayStation/Xenogears (USA) (Disc 1)');
+  assert.match(b('Chrono Trigger'), /Super Nintendo.*Chrono Trigger \(USA\)/); assert.match(b('The Legend of Zelda: Ocarina of Time'), /Nintendo 64\/Legend of Zelda, The - Ocarina of Time \(USA\)$/);
+  assert.match(b('Final Fantasy 7'), /Final Fantasy VII \(USA\)/); assert.match(b('Pokémon Emerald'), /Emerald/); assert.match(b('Metal Gear Solid', 'Game Boy Color'), /Game Boy Color/);
+  assert.match(b('Metroid Prime 2'), /Metroid Prime 2/); assert.match(b('Some Brand New Game'), /^wiki\//);
+  const s = q => C.suggest(q).map(x => x.name); assert.ok(s('xenog').includes('Xenogears')); assert.ok(s('ocarina of').some(x => x === 'The Legend of Zelda: Ocarina of Time')); assert.equal(s('zelda oca')[0], 'The Legend of Zelda: Ocarina of Time'); assert.deepEqual(s('zz'), []);
+  const t = Date.now(); for (let i = 0; i < 20; i++) C.suggest('final fantasy v'); assert.ok(Date.now() - t < 2500, 'typing stays quick');
+});

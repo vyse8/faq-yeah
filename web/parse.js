@@ -20,7 +20,12 @@ const Parse = (() => {
     return t;
   }
   const NUM = /^\s*(?:\[?\(?(?:\d+|[IVX]+)(?:[.\-]\d+|[.\-][A-Z])*[\]).:]*)\s+([A-Z(].{2,52})$/;
-  const LIST = /^\s*(?:[-*\u2022+]|\d{1,2}[.)])\s+(?=\S)/;
+  const LIST = /^\s*(?:\[[ xX]?\]|\([ ]\)|[-*\u2022+]|\d{1,2}[.)])\s+(?=\S)/;
+  // Which list items are things to do, as opposed to facts laid out as a list?
+  const ACT = /^(?:first|then|next|now|finally|after that)?,?\s*(?:go|head|walk|run|enter|exit|leave|talk|speak|get|grab|take|pick|collect|open|use|equip|buy|sell|defeat|kill|beat|fight|climb|jump|cross|follow|return|save|push|pull|press|hit|turn|find|search|examine|check|inspect|ride|give|show|choose|select|continue|proceed|make|drop|fall|light|step|move|wait|board|fly|sail|rest|heal|learn|trade|unlock|activate|put|place|set|blow|throw|bring|visit|complete|finish|start|stand|swim|dive|dig|bomb|shoot|destroy|break|solve|look|tell|ask|answer|win|steal|recruit|explore|read|flip|descend|ascend|keep|play|clear)\b/i;
+  const LOOT = /\b(chest|treasure|heart (?:piece|container)|collectible|missable|quest|barrel|hidden item)\b/i;
+  const REF = /\b(contents|version|history|revision|credits?|legal|copyright|disclaimer|intro(?:duction)?|faq|questions|controls?|about|thanks|contact|updates?|notes?)\b/i;
+  const DOLIST = /\b(check ?list|to ?-?do|collectibles?|missables?)\b/i;
   function artLine(l) {
     const t = l.replace(/\s/g, ''); if (!t) return false;
     const sym = (t.match(/[|_\/\\<>=+*#~^`{}\[\]\u2500-\u25ff-]/g) || []).length / t.length;
@@ -64,11 +69,11 @@ const Parse = (() => {
         if (joins) { prev.text += '\n'.repeat(i - prev.end + 1) + c.join('\n'); prev.end = j - 1; }
         else cur().blocks.push({ kind: 'art', text: c.join('\n'), end: j - 1 });
       } else {
-        let buf = [];
-        const flush = () => { if (buf.length) cur().blocks.push({ kind: 'step', text: clean(buf.join(' ')), raw: buf.length > 1 ? buf.join('\n') : undefined }); buf = []; };
+        let buf = [], li;
+        const flush = () => { if (buf.length) cur().blocks.push({ kind: 'step', text: clean(buf.join(' ')), raw: buf.length > 1 ? buf.join('\n') : undefined, li }); buf = []; li = undefined; };
         const short = c.length > 2 && !c.some(x => LIST.test(x)) && c.every(x => x.trim().length < 44);
         for (const x of c) {
-          if (LIST.test(x)) { flush(); buf.push(x.replace(LIST, '')); }
+          if (LIST.test(x)) { flush(); li = x.match(LIST)[0].trim(); buf.push(x.replace(LIST, '')); }
           else { if (short) flush(); buf.push(x.trim()); }
         }
         flush();
@@ -81,7 +86,7 @@ const Parse = (() => {
     const d = new DOMParser().parseFromString(src, 'text/html');
     d.querySelectorAll('script,style,nav,footer,aside,form,noscript,iframe').forEach(e => e.remove());
     const out = [{ title: 'Start', blocks: [] }];
-    const add = (kind, t) => { if (t.trim()) out[out.length - 1].blocks.push({ kind, text: t }); };
+    const add = (kind, t, li) => { if (t.trim()) out[out.length - 1].blocks.push({ kind, text: t, li }); };
     const BLOCK = 'img,h1,h2,h3,h4,p,li,pre,table,div,section,article,ul,ol,blockquote,dl,dt,dd';
     (function walk(el) {
       let loose = '';
@@ -99,7 +104,7 @@ const Parse = (() => {
         }
         else if (k === 'IMG') { if (/^data:image\/(png|jpe?g|gif|webp)/i.test(n.getAttribute('src') || '')) { flush(); out[out.length - 1].blocks.push({ kind: 'img', src: n.getAttribute('src'), text: clean(n.alt || '') }); } }
         else if (k === 'BR') loose += ' ';
-        else if (n.matches(BLOCK)) { flush(); n.querySelector(BLOCK) ? walk(n) : add('step', clean(n.textContent)); }
+        else if (n.matches(BLOCK)) { flush(); n.querySelector(BLOCK) ? walk(n) : add('step', clean(n.textContent), k === 'LI' ? n.parentElement.tagName === 'OL' ? [...n.parentElement.children].indexOf(n) + 1 + '.' : '-' : undefined); }
         else if (n.querySelector(BLOCK)) { flush(); walk(n); }
         else loose += n.textContent;
       }
@@ -107,13 +112,30 @@ const Parse = (() => {
     })(d.body);
     return finish(out);
   }
+  // Titles in guides often shout and carry search codes: "DAZIL SHOPS: [SH02]" becomes "Dazil Shops".
+  const SMALL = /^(a|an|and|at|by|for|from|in|of|on|or|the|to|with|vs)$/i, KEEP = /^([IVX]+|[^AEIOUY]+|HP|MP|EXP|AP|EP|FAQ|NPC|USA|II?I?[A-Z])$/;
+  function tidy(t) {
+    let r = t.replace(/\s*[[({<](?=[^\])}>]*\d|[A-Z]{3,6}[\])}>])[A-Z0-9_.\-]{2,9}[\])}>]\s*$/, '').replace(/[\s:;,-]+$/, '').trim(); if (letters(r) < 3) return t;
+    if (r === r.toUpperCase() && letters(r) >= 4) r = r.split(' ').map((w, i) => { const c = w.replace(/[^A-Za-z0-9]/g, ''); return KEEP.test(c) && c.length < 5 ? w : i && SMALL.test(c) ? w.toLowerCase() : w.toLowerCase().replace(/(^|[^a-z\u00e0-\u00ff'\u2019])([a-z\u00e0-\u00ff])/g, (m, a, b) => a + b.toUpperCase()); }).join(' ');
+    return r;
+  }
   function finish(out) {
     const r = out.filter(s => s.blocks.length);
     r.forEach(s => s.blocks.forEach(b => {
       delete b.end;
       if (b.kind === 'art') { const l = b.text.split('\n'), m = Math.min(...l.filter(x => x.trim()).map(x => x.search(/\S/))); b.text = l.map(x => x.slice(m)).join('\n').replace(/\s+$/, ''); }
       else if (WARN.test(b.text)) b.warn = true;
+      if (!b.li) delete b.li;
     }));
+    r.forEach(s => {
+      // A run of list items is a to-do list when it has empty boxes, or when at least half of it reads like actions or things to collect.
+      const L = s.blocks; for (let i = 0; i < L.length; i++) {
+        if (!L[i].li) continue; let j = i; while (j < L.length && L[j].li) j++; const run = L.slice(i, j), box = run.some(b => /^[[(]/.test(b.li));
+        if (box || DOLIST.test(s.title) || !REF.test(s.title) && run.filter(b => ACT.test(b.text) || LOOT.test(b.text)).length * 2 >= run.length) run.forEach(b => b.todo = true);
+        i = j;
+      }
+      const t = tidy(s.title); if (t !== s.title) { s.full = s.title; s.title = t; }
+    });
     return r.length ? r : [{ title: 'Start', blocks: [{ kind: 'step', text: 'This file has no readable text.' }] }];
   }
   const STOP = new Set('the a an of in at to and on part chapter section'.split(' '));
@@ -134,7 +156,7 @@ const Parse = (() => {
   }
   // Is a ROM or service title the same game as a library entry? Numbers must agree, so II never matches III.
   const ROMAN = { ii: '2', iii: '3', iv: '4', v: '5', vi: '6', vii: '7', viii: '8', ix: '9', xi: '11', xii: '12' };
-  const title = s => new Set(words(s.replace(/[([][^)\]]*[)\]]/g, ' ').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_/g, ' ')).map(w => ROMAN[w] || w));
+  const title = s => new Set(words(s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[([][^)\]]*[)\]]/g, ' ').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_/g, ' ')).map(w => ROMAN[w] || w));
   function sameGame(a, b) {
     const x = title(a), y = title(b); if (!x.size || !y.size) return false;
     const num = s => [...s].filter(w => /^\d+$/.test(w)).sort().join();
@@ -153,7 +175,7 @@ const Parse = (() => {
       .filter(d => d.v > 0).sort((a, b) => b.v - a.v).slice(0, max);
   }
   // Guides the app builds itself (spreadsheets, translations) are stored as sections already.
-  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && /^(step|art|img)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => ({ kind: b.kind, text: b.text, src: b.src })) }))); }
+  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && /^(step|art|img)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => ({ kind: b.kind, text: b.text, src: b.src, li: typeof b.li === 'string' ? b.li.slice(0, 4) : undefined })) }))); }
   // A spreadsheet becomes one section per sheet, each holding its table. Takes the unzipped files as text.
   function xlsx(files) {
     const xml = s => new DOMParser().parseFromString(s, 'application/xml'), all = (d, t) => [...d.getElementsByTagNameNS('*', t)];
@@ -169,6 +191,6 @@ const Parse = (() => {
       return { title: sh.getAttribute('name') || 'Sheet', blocks: out };
     }).filter(Boolean);
   }
-  return { text, html, json, xlsx, match, sameGame, rank, words };
+  return { text, html, json, xlsx, match, sameGame, rank, words, title, tidy };
 })();
 if (typeof module !== 'undefined') module.exports = Parse;

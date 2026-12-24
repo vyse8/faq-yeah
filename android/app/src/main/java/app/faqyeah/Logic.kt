@@ -71,6 +71,15 @@ object Logic {
         val want = key(asked)
         return titles.distinct().map { it to key(it) }.filter { it.second.containsAll(want) }.sortedBy { it.second.size - want.size }.map { it.first }
     }
+    /** The picture on the Wikipedia article that is about this very game, or null. */
+    fun wikiCover(answer: JSONObject, game: String): String? {
+        val a = answer.optJSONObject("query")?.optJSONArray("pages") ?: return null
+        fun key(s: String) = titleWords(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")).map { ROMAN[it] ?: it }.toSet()
+        val want = key(game); if (want.isEmpty()) return null
+        return (0 until a.length()).map { a.getJSONObject(it) }.sortedBy { it.optInt("index") }.firstOrNull {
+            key(it.getString("title")) == want && Regex("\\bgames?\\b", RegexOption.IGNORE_CASE).containsMatchIn(it.optString("description") + " " + it.getString("title")) && it.optJSONObject("thumbnail") != null
+        }?.getJSONObject("thumbnail")?.getString("source")
+    }
     /** Pads numbers so that Chapter 2 sorts before Chapter 10. */
     fun natural(s: String) = Regex("\\d+").replace(s) { it.value.padStart(6, '0') }
     fun imageType(b: ByteArray): String? {

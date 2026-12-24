@@ -19,7 +19,7 @@ async def main():
                 await g.route('**/inbox/**', (lambda body: lambda r: r.fulfill(body=body, content_type='application/json'))(json.dumps({'type': 'text', 'title': n, 'game': n, 'name': 'Walkthrough', 'url': 'u' + n, 'body': src})))
                 await g.evaluate("i=>{box=[i];return App.fromNative('inbox')}", {'file': 'a.json', 'kind': 'page'}); await g.wait_for_function('box.length===0'); await g.unroute('**/inbox/**')
                 if await g.locator('#gotit').count(): await g.click('#gotit')
-                for k in range([4, 5, 2, 2][i]): await g.click(f'.st:not(.done) >> nth=0')
+                await g.evaluate("App.act('next')"); await g.click('.st:not(.txt) >> nth=0'); await g.click('.st.txt >> nth=1')
             await g.evaluate("c=>App.covers(c)", covers); await g.evaluate("document.querySelector('#toast').hidden=true"); return g
         async def shot(g, n): await g.evaluate("document.querySelector('#toast').hidden=true"); await g.wait_for_timeout(150); await g.screenshot(path=str(OUT / f'{n}.png'))
         t = await app(478, 415); await t.evaluate("document.querySelector('#body').scrollTop=0"); await shot(t, 'read'); await t.click('#aa'); await t.click('#menu [data-set=step][data-val=true]'); await t.click('#menudone'); await shot(t, 'step'); await t.evaluate("App.act('mode')")

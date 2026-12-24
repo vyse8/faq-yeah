@@ -72,11 +72,11 @@ class BrowserActivity : Activity() {
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; builtInZoomControls = true; displayZoomControls = false; useWideViewPort = true; loadWithOverviewMode = true; allowFileAccess = false; allowContentAccess = false }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.scheme !in listOf("http", "https")
-            override fun onPageStarted(v: WebView, url: String, icon: android.graphics.Bitmap?) { if (!address.hasFocus()) address.setText(url); if (!saving) status.visibility = View.GONE }
+            override fun onPageStarted(v: WebView, url: String, icon: android.graphics.Bitmap?) { if (!address.hasFocus()) address.setText(url); if (!saving && !addWhenLoaded) { nextUrl = ""; quiet() } }
             override fun onPageFinished(v: WebView, url: String) {
                 if (addWhenLoaded) { addWhenLoaded = false; read(true); return }
                 // Light the button up when the page holds a real guide, so it is clear when there is something worth saving.
-                v.evaluateJavascript("(document.querySelector('pre')||{textContent:''}).textContent.length>1500||[...document.querySelectorAll('article,main,#mw-content-text,.entry-content,#faqwrap,#content')].some(e=>e.innerText.length>2500)") { if (!closed && !saving) (save.background as GradientDrawable).setColor(getColor(if (it == "true") R.color.sign else R.color.lift)) }
+                v.evaluateJavascript("(document.querySelector('pre')||{textContent:''}).textContent.length>1500||[...document.querySelectorAll('article,main,#mw-content-text,.entry-content,#faqwrap,#content')].some(e=>e.innerText.length>2500)") { if (!closed && !saving) { (save.background as GradientDrawable).setColor(getColor(if (it == "true") R.color.sign else R.color.lift)); if (it != "true") point() } }
             }
             override fun doUpdateVisitedHistory(v: WebView, url: String, reload: Boolean) { if (!address.hasFocus()) address.setText(url) }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = if (!r.isForMainFrame && blockAds && Logic.isAd(r.url.host)) WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), null) else null
@@ -100,6 +100,20 @@ class BrowserActivity : Activity() {
     }.show()
 
     private fun say(text: String) = runOnUiThread { if (!closed) { status.text = text; status.visibility = View.VISIBLE } }
+    /**
+     * Points out the guide most worth opening on the page being looked at, going by the site's own ratings. It reads only
+     * this page, on this device, and nothing opens until the person taps.
+     */
+    private fun point() {
+        val js = assets.open("suggest.js").bufferedReader().readText().replace("GAME_NAME", JSONObject.quote(last?.optString("game") ?: game))
+        web.evaluateJavascript(js) { r ->
+            val o = runCatching { JSONObject(JSONTokener(r).nextValue() as String) }.getOrNull() ?: return@evaluateJavascript
+            if (closed || saving || nextUrl.isNotEmpty()) return@evaluateJavascript
+            val url = o.getString("url"); say(o.getString("say")); status.setTypeface(null, android.graphics.Typeface.BOLD); status.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.go, 0)
+            status.setOnClickListener { quiet(); if (URLUtil.isNetworkUrl(url)) web.loadUrl(url) }
+        }
+    }
+    private fun quiet() { status.setOnClickListener(null); status.isClickable = false; status.setTypeface(null, android.graphics.Typeface.NORMAL); status.setCompoundDrawablesRelative(null, null, null, null); status.visibility = View.GONE }
     private var addWhenLoaded = false; private var nextUrl = ""
     private var saving = false
         set(v) { field = v; save.isEnabled = !v; save.alpha = if (v) .5f else 1f }
@@ -115,7 +129,7 @@ class BrowserActivity : Activity() {
                 o.getString("type") == "file" -> download(o.getString("url"), agent, URLUtil.guessFileName(o.getString("url"), null, null), null)
                 o.optString("body").replace(Regex("<[^>]*>|\\s"), "").length < 40 && o.getJSONArray("imgs").length() == 0 -> say(getString(R.string.page_empty))
                 joinNow && last != null && last!!.getString("type") == o.getString("type") -> store(o.put("into", last!!.getString("url")), agent, true)
-                else -> { status.visibility = View.GONE; ask(o, agent) }
+                else -> { quiet(); ask(o, agent) }
             }
         }
     }

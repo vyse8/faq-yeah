@@ -37,6 +37,10 @@ class LogicTest {
         assertEquals("Some Game", Logic.bestTitles(all, "Some Game (USA).zip").first()); assertEquals(listOf("Some Game II"), Logic.bestTitles(all, "some game 2")); assertEquals(listOf("Some Game: The Long Subtitle"), Logic.bestTitles(all, "Long Subtitle"))
         assertEquals(listOf("C 1", "C 2", "C 10"), listOf("C 10", "C 2", "C 1").sortedBy(Logic::natural))
     }
+    @Test fun wikipediaCovers() {
+        val o = org.json.JSONObject("""{"query":{"pages":[{"title":"Some Game (film)","index":1,"description":"2010 film","thumbnail":{"source":"no"}},{"title":"Some Game II","index":2,"description":"video game","thumbnail":{"source":"no"}},{"title":"Some Game","index":3,"description":"2024 video game","thumbnail":{"source":"yes"}}]}}""")
+        assertEquals("yes", Logic.wikiCover(o, "Some Game")); assertNull(Logic.wikiCover(o, "Another Game")); assertNull(Logic.wikiCover(org.json.JSONObject(), "Some Game"))
+    }
     @Test fun goalsList() {
         val o = Logic.goals("""{"Title":"G","ImageBoxArt":"/Images/0123.png","Achievements":{"9":{"ID":9,"Title":"B","DisplayOrder":2,"BadgeName":"77","type":"missable"},"4":{"ID":4,"Title":"A","DisplayOrder":1,"type":null,"DateEarned":"2026-01-01 00:00:00"}}}""")
         assertEquals("0123", o.getString("box")); val l = o.getJSONArray("list"); assertEquals("A", l.getJSONObject(0).getString("t")); assertTrue(l.getJSONObject(0).getBoolean("got")); assertEquals("missable", l.getJSONObject(1).getString("type")); assertFalse(l.getJSONObject(1).getBoolean("got"))

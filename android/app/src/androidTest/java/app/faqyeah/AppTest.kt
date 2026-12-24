@@ -64,8 +64,8 @@ class AppTest {
 
     @Test fun progressSurvivesRestart() {
         open(); page("Restart Quest", two); main { ReaderActivity.current!!.send("inbox", null) }; until("import") { js("App.playing") == "Restart Quest" && Inbox.list(app) == "[]" }
-        js("App.act('next')"); js("document.querySelector('.st').click()"); val at = section; assertEquals("true", js("!!document.querySelector('.st.done')")); js("App.flush().then(ok=>window.kept=String(ok))&&0"); until("library is written") { js("window.kept") == "true" }; close(); open()
-        assertEquals(at, section); assertEquals("true", js("!!document.querySelector('.st.done')"))
+        js("App.act('next')"); js("document.querySelector('.st').click()"); val at = section; assertEquals("true", js("!!document.querySelector('.st.here')")); js("App.flush().then(ok=>window.kept=String(ok))&&0"); until("library is written") { js("window.kept") == "true" }; close(); open()
+        assertEquals(at, section); assertEquals("true", js("!!document.querySelector('.st.here')"))
     }
 
     @Test fun controllerButtonsReachTheGuide() {
@@ -131,6 +131,17 @@ class AppTest {
             js("Native.lib('Book Quest')"); until("search answers") { asked.any { "generator=allpages" in it } }; Thread.sleep(1500); js("Native.libGet('Book Quest')")
             until("the book opens") { js("App.playing") == "Book Quest" }; assertEquals("in reading order", "Arrival", js("(App.act('next'),document.querySelector('#where b').textContent)")); assertFalse(asked.any { "prop=text" in it && ("page=Book Quest/Print" in it || "page=Book Quest 2" in it) })
         }
+    }
+
+    @Test fun showsAndKeepsBoxArt() {
+        val png = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF9A5030.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
+        File(app.filesDir, "covers").deleteRecursively(); val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val srv = serve { path, _ -> asked += java.net.URLDecoder.decode(path, "UTF-8"); "image/png" to png }
+        val from = Art(app, "http://127.0.0.1:${srv.localPort}", "http://127.0.0.1:${srv.localPort}")
+        assertNotNull(from.get("art/Sony - PlayStation/Xenogears (USA) (Disc 1)")); assertEquals("/Sony - PlayStation/Named_Boxarts/Xenogears (USA) (Disc 1).png", asked.single()); srv.close()
+        assertNotNull("kept for later, offline", from.get("art/Sony - PlayStation/Xenogears (USA) (Disc 1)")); assertNull(from.get("art/../x/y")); assertNull(from.get("other/x"))
+        page("Xenogears", two); open(); main { ReaderActivity.current!!.artFrom = from }; js("App.go('games')&&0"); until("the list of covers loads", 60) { js("App.covered") == "true" }; js("App.go('look'),App.go('games')")
+        until("the cover shows") { js("[...document.querySelectorAll('.game .front')].some(i=>i.naturalWidth>100)") == "true" }; shot("covers")
     }
 
     @Test fun asksTheChosenService() {

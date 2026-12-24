@@ -1,15 +1,17 @@
-**FAQ Yeah has a home now.** This version is a complete redesign, with a lot more underneath.
+**Your shelf looks like a shelf now.** Real box art, faster guide finding, and checkboxes only where they make sense.
 
 ### New
-- **A real home screen.** Type what you're playing, pick up where you left off, and see your games as covers.
-- **Free guidebooks in one tap,** including *Ocarina of Time*, *Chrono Trigger* and *Final Fantasy VI* and *VII*, from Wikibooks.
-- **Knows what you're playing.** Adds ES-DE (which covers any emulator you start from it), Android games, and any launcher that wants to say so.
-- **Goals.** Your RetroAchievements list, with missable ones flagged and linked to your guide.
-- **Ask and translate.** Optional, with your own AI key.
-- **Quicker saving.** Add a guide's next page with one tap.
-- Spreadsheet guides, covers, seven color themes and three typefaces.
+- **Box art, automatically.** Covers appear for your games. Choose a different box, or use your own picture.
+- **Finds the top guide.** On GameFAQs, FAQ Yeah points out the best rated walkthrough. Open it and tap Save.
+- **Suggests games as you type,** from more than 48,000 titles.
+- **Mark your place.** Tap any line to highlight it, so you can find it again after looking up at your game.
+
+### Fixed
+- Checkboxes no longer sit beside every paragraph. They appear on lists of things to do. Reading options can put them on every line, or turn them off.
+- Progress now shows the section you've reached, so a guide you're reading no longer says "Not started".
+- Section names are tidied: "DAZIL SHOPS: [SH02]" reads as "Dazil Shops".
 
 ### Install
-Download the APK below on your device and open it. It updates the last preview and keeps your guides.
+Download **FAQ-Yeah.apk** below and open it. It updates 0.2 and keeps your guides.
 
-Still a preview: tested on emulators for Android 12, 13 and 15, with little testing on real handhelds so far. Save a backup from Settings, and please [report anything odd](https://github.com/vyse8/faq-yeah/issues).
+Still a preview: tested on emulators for Android 12, 13 and 15, with little testing on real devices so far. Save a backup from Settings, and please [report anything odd](https://github.com/vyse8/faq-yeah/issues).

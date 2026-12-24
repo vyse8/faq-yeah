@@ -38,7 +38,10 @@ async def main():
         b = await p.chromium.launch(); errs = []
         async def page(w, h, stub=False):
             c = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, has_touch=True); pg = await c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
-            if stub: await pg.add_init_script(STUB)
+            if stub:
+                await pg.add_init_script(STUB)
+                async def art(r): await (r.fulfill(body=png(300, 300 if 'PlayStation' in r.request.url else 220, (150, 60, 40)), content_type='image/png') if '/art/' in r.request.url else r.fulfill(status=404))
+                await pg.route('**/art/**', art); await pg.route('**/wiki/**', art)
             await pg.goto(base); await pg.evaluate('App.ready'); return pg
         async def shot(pg, n):
             if SHOTS: await pg.wait_for_timeout(200); await pg.screenshot(path=str(SHOTS / f'{n}.png'))
@@ -58,8 +61,12 @@ async def main():
         await t.evaluate("App.fromNative('act','up')"); check('undo with the D-pad', 'ferryman' in await t.inner_text('#step .say'))
         await t.evaluate("App.fromNative('act','mode')"); await t.evaluate("App.fromNative('act','next')"); check('R1 changes section', await title(t) == 'Mosswood')
         await t.click('.pad'); check('pad switch reaches Android', json.loads((await last(t, 'set'))[1])['pad'] is False)
+        check('a list of chests gets checkboxes, prose does not', await t.locator('.st:not(.txt)').count() == 3 and await t.locator('.st.txt').count() == 3)
+        await t.click('.st:not(.txt) >> nth=0'); check('checking off', await t.locator('.st.done').count() == 1); await t.click('.st.txt >> nth=1'); await t.click('.st.txt >> nth=0'); check('one line marks your place', await t.locator('.st.here').count() == 1); await shot(t, 'thor-list')
+        await t.click('#aa'); await t.click('#menu [data-set=tick][data-val*=all]'); check('checkboxes everywhere if you want them', await t.locator('.st.txt').count() == 0); await t.click('#menu [data-set=tick][data-val*=auto]'); await t.click('#menudone')
         await nav(t, 'maps'); await t.evaluate("App.act('back')"); check('back goes to the guide', await t.evaluate('App.view') == 'guide'); await t.evaluate("App.act('back')"); check('then home', await t.evaluate('App.view') == 'games'); check('then leaves', await t.evaluate("App.act('back')") is False)
-        check('home offers to carry on', 'Saltlight' in await t.inner_text('.cont'))
+        check('home offers to carry on', 'Saltlight' in await t.inner_text('.cont')); check('and says how far you are', 'Section 2 of 4' in await t.inner_text('.game'), await t.inner_text('.game'))
+        await t.wait_for_function('App.covered'); await t.fill('#play', 'xenog'); await t.click('#sug >> text=Xenogears'); check('typing suggests real titles', (await last(t, 'lib'))[1] == 'Xenogears'); await t.wait_for_function("[...document.querySelectorAll('.cont .front')].some(i=>i.naturalWidth)"); await shot(t, 'thor-find'); check('GameFAQs comes first', 'Top guides on GameFAQs' in await t.inner_text('.cont'))
         body = 'x\n\n==============================\nFIRST AREA\n==============================\n\nGo in.\n\n==============================\nSunken Vault\n==============================\n\nTake the key.\n'
         async def inbox(item, payload, ct='application/json'):
             await t.route('**/inbox/**', lambda r: r.fulfill(body=payload, content_type=ct)); await t.evaluate("i=>{box=[i];return App.fromNative('inbox')}", item); await t.wait_for_function('box.length===0'); await t.unroute('**/inbox/**')
@@ -84,7 +91,7 @@ async def main():
         await t.click('[data-lib]'); check('one tap gets the whole book', (await last(t, 'libGet'))[1] == 'Paper Realm'); await nav(t, 'games'); check('home shows what is playing', 'Paper Realm' in await t.inner_text('.now')); await shot(t, 'thor-home')
         await t.evaluate("App.fromNative('game',{name:'Deep Quest',via:'RetroArch'})"); await t.evaluate("App.fromNative('info',{raUser:'me'})"); A = [{'id': 1, 't': 'Key Keeper', 'd': 'Take the key in the vault', 'p': 5, 'b': '1', 'type': 'missable', 'got': False}, {'id': 2, 't': 'First Steps', 'd': 'Go in', 'p': 1, 'b': '2', 'type': 'progression', 'got': True}, {'id': 3, 't': 'Rich', 'd': 'Hold 999 coins', 'p': 10, 'b': '3', 'type': '', 'got': False}]
         await nav(t, 'goals'); await t.evaluate("a=>App.fromNative('ach',{title:'Deep Quest',box:'77',list:a})", A); check('goals to do', await t.locator('[data-ach]').count() == 2); await t.click('[data-achf=missable]'); await t.click('[data-ach="1"]'); await shot(t, 'thor-goals')
-        await t.click('.row[data-hit]'); check('a goal opens its place in the guide', 'key' in (await t.inner_text('#body')).lower()); await nav(t, 'games'); check('box art becomes the cover', await t.evaluate("[...document.querySelectorAll('.game img.cov')].some(i=>i.src.endsWith('ra/art/77'))"))
+        await t.click('.row[data-hit]'); check('a goal opens its place in the guide', 'key' in (await t.inner_text('#body')).lower()); await nav(t, 'games'); check('box art becomes the cover', await t.evaluate("[...document.querySelectorAll('.game')].some(i=>i.innerHTML.includes('ra/art/77'))"))
         await t.evaluate("App.fromNative('info',{ai:true,lang:'Spanish'})"); await t.click('.game >> text=Deep Quest'); await nav(t, 'find'); await t.fill('#q', 'where is the key?'); await t.click('#ask'); call = await last(t, 'ask'); check('questions carry guide excerpts', 'Take the key' in call[3] and 'where is the key' in call[3])
         await t.evaluate("i=>App.fromNative('answer',{id:i,text:'It is in the **vault** [1].<img src=x onerror=window.bad=1>'})", call[1]); await t.wait_for_selector('.cite'); check('answers link to the guide and stay plain text', 'vault' in await t.inner_text('.reply') and await t.evaluate('window.bad') is None); await t.click('.cite'); check('sources open', await t.is_visible('#head'))
         await nav(t, 'games'); await t.click('[data-game="Deep Quest"]'); await shot(t, 'thor-game'); await t.click('[data-edit]'); await t.click('[data-trans]')
@@ -92,7 +99,8 @@ async def main():
         xl = io.BytesIO(); z = zipfile.ZipFile(xl, 'w'); ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
         z.writestr('xl/workbook.xml', f'<workbook {ns}><sheets><sheet name="Drops" sheetId="1" r:id="rId1"/></sheets></workbook>'); z.writestr('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'); z.writestr('xl/sharedStrings.xml', f'<sst {ns}><si><t>Enemy</t></si><si><r><t>Bat</t></r></si></sst>'); z.writestr('xl/worksheets/sheet1.xml', f'<worksheet {ns}><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t>Rate</t></is></c></row><row r="2"><c r="A2" t="s"><v>1</v></c><c r="C2"><v>12</v></c></row></sheetData></worksheet>'); z.close()
         await nav(t, 'games'); await addf(t, 'drops.xlsx', xl.getvalue(), game='Deep Quest'); await t.wait_for_function("document.querySelector('#where span').textContent==='Drops'"); check('spreadsheets become tables', 'Bat' in await t.inner_text('.art') and '12' in await t.inner_text('.art'))
-        await nav(t, 'games'); await t.click('[data-game="Deep Quest"]'); await t.set_input_files('#coverfile', [{'name': 'c.png', 'mimeType': 'image/png', 'buffer': png(500, 300, (200, 80, 20))}]); await nav(t, 'games'); await t.wait_for_selector('.cov[src^="data:image/jpeg"]'); check('your own cover', True)
+        await nav(t, 'games'); await t.click('[data-game="Deep Quest"]'); await t.click('#artpick summary'); await t.fill('#artq', 'Xenogears'); await t.click('#arts [data-cover]'); await nav(t, 'games'); check('pick another cover', await t.evaluate("[...document.querySelectorAll('.game .front')].some(i=>i.src.includes('Xenogears'))")); await shot(t, 'thor-covers')
+        await t.click('[data-game="Deep Quest"]'); await t.set_input_files('#coverfile', [{'name': 'c.png', 'mimeType': 'image/png', 'buffer': png(500, 300, (200, 80, 20))}]); await nav(t, 'games'); await t.wait_for_selector('.cov .front[src^="data:image/jpeg"]'); check('your own cover', True)
         await nav(t, 'look'); await shot(t, 'thor-settings'); await t.click('#c-ra summary'); await t.fill('#rauser', 'someone'); await t.fill('#rakey', 'k'); await t.click('#rasave'); check('RetroAchievements details go to Android', (await last(t, 'ra'))[1] == 'someone'); check('and the key is not kept on the page', await t.evaluate("(document.querySelector('#rakey')||{value:''}).value") == '')
         await t.click('#c-ai summary'); await t.click('[data-ai=openai]'); await t.wait_for_timeout(50); check('settings stay open while you change them', await t.is_visible('#aibase'))
         await t.evaluate("App.flush()"); await t.reload(); await t.evaluate('App.ready'); check('a recent guide comes straight back', await t.evaluate('App.view') == 'guide' and await t.evaluate('App.playing') == 'Deep Quest')
@@ -127,6 +135,16 @@ async def main():
         await e.route('https://site.test/**', lambda r: r.fulfill(body=f'<title>P</title><article>{long}</article><a href="/other/thing">Next</a><a href="/guide/game/2">Next page</a>', content_type='text/html')); await e.goto('https://site.test/guide/game/1'); r = json.loads(await e.evaluate(js)); check('finds the next page of the same guide', r['next'] == 'https://site.test/guide/game/2', r['next'])
         r = await ex(f'<title>W</title><div id=content>{long}<div id="mw-content-text"><h2>Area<span class="mw-editsection">[edit]</span></h2><p onclick="x()">{long}</p><img src="https://example.invalid/m.png" width=300><img src="https://example.invalid/i.gif" width=16><script>1</script><div class="ads">Buy</div><div style="display:none">hidden</div></div></div>')
         check('wiki page', r['type'] == 'html' and r['imgs'] == ['https://example.invalid/m.png'] and 'faq-img:0' in r['body'] and not any(x in r['body'] for x in ['onclick', 'edit]', 'script', 'Buy', 'hidden']), r)
+        # pointing out the best guide on a page the person opened
+        sg = (ROOT / 'suggest.js').read_text().replace('GAME_NAME', json.dumps('Xenogears')); await e.unroute('https://site.test/**')
+        async def pick(path, html):
+            await e.route('https://gamefaqs.gamespot.com/**', lambda r: r.fulfill(body='<meta charset=utf-8>' + html, content_type='text/html')); await e.goto('https://gamefaqs.gamespot.com' + path); v = await e.evaluate(sg); await e.unroute('https://gamefaqs.gamespot.com/**'); return json.loads(v) if v else None
+        g = '/ps/199365-xenogears'
+        r = await pick('/search?game=xenogears', f'<a href="/ps/1-xenosaga">Xenosaga</a><a href="{g}">Xenogears</a><a href="/ps/2-x">Xenogears Perfect Works</a>'); check('finds the game in search results', r['url'].endswith(g + '/faqs'), r)
+        r = await pick(g, '<p>x</p>'); check('goes from the game to its guides', r['url'].endswith(g + '/faqs'))
+        row = lambda n, t, x: f'<li><div><a href="{g}/faqs/{n}">{t}</a> by <a href="/community/a{n}">Writer{n}</a></div><div>{x}</div></li>'
+        r = await pick(g + '/faqs', '<h2>General</h2><ol>' + row(1, 'FAQ/Walkthrough', 'v.1.0, 2001, 900KB') + row(2, 'Guide and Walkthrough', 'v.2.0, 2003, 540KB <b>Highest Rated</b>') + row(3, 'Guide and Walkthrough', '1200KB *Incomplete*') + '</ol><h2>In-Depth</h2><ol>' + row(4, 'Shop List', '1500KB Most Recommended') + '</ol>'); check('names the best rated walkthrough', r['url'].endswith('/faqs/2') and 'Writer2' in r['say'] and 'highest rated' in r['say'], r)
+        check('stays quiet on a guide itself', await pick(g + '/faqs/2', '<pre>x</pre>') is None)
         o = await b.new_page(); await o.add_init_script('delete Element.prototype.replaceChildren'); await o.goto(base); check('an outdated WebView gets told what to do', 'Android System WebView' in await o.inner_text('body')); await o.close()
         check('no page errors', not errs, errs); await b.close()
     print(f'{ok} checks passed')

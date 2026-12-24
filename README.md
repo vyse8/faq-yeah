@@ -13,14 +13,14 @@ Built for the AYN Thor and other dual-screen Android handhelds. Great on foldabl
 <table>
   <tr>
     <td width="50%"><img src="docs/home.png" alt="Home screen showing the game being played and a library of covers"></td>
-    <td width="50%"><img src="docs/read.png" alt="A guide with two steps ticked off"></td>
+    <td width="50%"><img src="docs/read.png" alt="A guide with a line marked and a checklist"></td>
   </tr>
   <tr>
     <td><b>It knows what you're playing.</b> Start a game and its guide opens by itself.</td>
-    <td><b>Tick off steps as you go.</b> Maps and tables stay intact, and your place is always kept.</td>
+    <td><b>Never lose your line.</b> Tap to mark your place. To-do lists get checkboxes, and maps stay intact.</td>
   </tr>
   <tr>
-    <td><img src="docs/step.png" alt="One instruction in large type with a Done button"></td>
+    <td><img src="docs/step.png" alt="One instruction in large type with one button"></td>
     <td><img src="docs/ask.png" alt="A question answered from the guide, with a link to the source step"></td>
   </tr>
   <tr>
@@ -40,9 +40,15 @@ Needs Android 8 or later with an up-to-date Android System WebView. FAQ Yeah is 
 ## Why you'll like it
 
 **Guides in seconds**
+- Start typing and pick your game from more than 48,000 titles.
+- On GameFAQs, FAQ Yeah points out the best rated walkthrough. Open it, then tap **Save this guide**.
 - Whole free guidebooks in one tap, including big ones for *Ocarina of Time*, *Chrono Trigger* and *Final Fantasy VI* and *VII*, courtesy of [Wikibooks](https://en.wikibooks.org).
-- Browse GameFAQs, StrategyWiki, Zelda Dungeon, Neoseeker, VGMaps or anywhere else inside the app, then tap **Save this guide**. Multi-page guides join up one tap at a time.
+- Browse StrategyWiki, Zelda Dungeon, Neoseeker, VGMaps or anywhere else inside the app and save from there too. Multi-page guides join up one tap at a time.
 - Opens TXT, HTML, PDF, CBZ, XLSX and pictures. Share files or links to it from any app.
+
+**A shelf worth looking at**
+- Box art appears by itself, from the [libretro thumbnail library](https://github.com/libretro-thumbnails/libretro-thumbnails) and Wikipedia.
+- Prefer another box? Pick from the closest matches, or use your own picture.
 
 **Made for two screens**
 - Opens on the smaller screen and leaves your buttons with the game.
@@ -86,11 +92,11 @@ Preview builds use the package `app.faqyeah.preview`.
 
 ## Your data stays yours
 
-Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, RetroAchievements, and the AI service you set up. Keys you enter are sent only to the service they belong to.
+Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, box art, RetroAchievements, and the AI service you set up. To show a cover, it asks libretro's server for that picture. If the game isn't in its built-in list, it looks up the name on Wikipedia. You can turn covers off in Settings. Keys you enter are sent only to the service they belong to.
 
 ## Guides belong to their authors
 
-FAQ Yeah doesn't host guides or crawl sites. It saves the page you're looking at, for your own use, when you ask. Automatic downloads come only from Wikibooks, whose text is free to share. If a guide helped you, visit its site and thank whoever wrote it.
+FAQ Yeah doesn't host guides or crawl sites. It saves the page you're looking at, for your own use, when you ask. Its pick on GameFAQs comes from reading the list already on your screen. Automatic downloads come only from Wikibooks, whose text is free to share. If a guide helped you, visit its site and thank whoever wrote it.
 
 ## Join in
 
