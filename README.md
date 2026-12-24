@@ -92,7 +92,7 @@ Preview builds use the package `app.faqyeah.preview`.
 
 ## Your data stays yours
 
-Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, box art, RetroAchievements, and the AI service you set up. To show a cover, it asks libretro's server for that picture. If the game isn't in its built-in list, it looks up the name on Wikipedia. You can turn covers off in Settings. Keys you enter are sent only to the service they belong to.
+Guides, progress and pins live on your device. FAQ Yeah goes online only for things you ask for: browsing, free guidebooks, box art, RetroAchievements, and the AI service you set up. To show a cover, it asks libretro's library on GitHub for that picture. If the game isn't in its built-in list, it looks up the name on Wikipedia. You can turn covers off in Settings. Keys you enter are sent only to the service they belong to.
 
 ## Guides belong to their authors
 

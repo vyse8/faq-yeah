@@ -77,7 +77,7 @@ object Logic {
         fun key(s: String) = titleWords(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")).map { ROMAN[it] ?: it }.toSet()
         val want = key(game); if (want.isEmpty()) return null
         return (0 until a.length()).map { a.getJSONObject(it) }.sortedBy { it.optInt("index") }.firstOrNull {
-            key(it.getString("title")) == want && Regex("\\bgames?\\b", RegexOption.IGNORE_CASE).containsMatchIn(it.optString("description") + " " + it.getString("title")) && it.optJSONObject("thumbnail") != null
+            key(it.getString("title")) == want && (it.optString("description").contains("video game", true) || Regex("\\((\\d{4} )?video game\\)", RegexOption.IGNORE_CASE).containsMatchIn(it.getString("title"))) && it.optJSONObject("thumbnail") != null
         }?.getJSONObject("thumbnail")?.getString("source")
     }
     /** Pads numbers so that Chapter 2 sorts before Chapter 10. */

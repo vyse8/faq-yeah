@@ -8,10 +8,10 @@ import java.io.File
 import java.io.InputStream
 
 /**
- * Box art, fetched once and then kept on the device. Known games come from libretro's public thumbnail server, the one
- * RetroArch itself uses. Anything else is looked up on Wikipedia, whose API is open to apps that say who they are.
+ * Box art, fetched once and then kept on the device. Known games come from libretro's public thumbnail library on
+ * GitHub, the collection RetroArch uses and the one covers.txt lists. Anything else is looked up on Wikipedia, whose API is open to apps that say who they are.
  */
-class Art(private val c: Context, private val covers: String = "https://thumbnails.libretro.com", private val wiki: String = "https://en.wikipedia.org") {
+class Art(private val c: Context, private val covers: String = "https://raw.githubusercontent.com/libretro-thumbnails", private val wiki: String = "https://en.wikipedia.org") {
     /** Path is "art/<console>/<file>" or "wiki/<game>", as made by covers.js. Null means there is no picture to be had. */
     fun get(path: String): InputStream? {
         val dir = File(c.filesDir, "covers").apply { mkdirs() }; val f = File(dir, hash(path) + ".jpg")
@@ -25,7 +25,7 @@ class Art(private val c: Context, private val covers: String = "https://thumbnai
     }
     private fun load(path: String): Bitmap? {
         val url = when {
-            path.startsWith("art/") -> { val (sys, name) = path.removePrefix("art/").split('/', limit = 2); if ('/' in name || sys.startsWith('.')) return null; "$covers/${seg(sys)}/Named_Boxarts/${seg(name)}.png" }
+            path.startsWith("art/") -> { val (sys, name) = path.removePrefix("art/").split('/', limit = 2); if ('/' in name || sys.startsWith('.')) return null; "$covers/${seg(sys.replace(' ', '_'))}/HEAD/Named_Boxarts/${seg(name)}.png" }
             path.startsWith("wiki/") -> page(path.removePrefix("wiki/")) ?: return null
             else -> return null
         }
@@ -37,6 +37,7 @@ class Art(private val c: Context, private val covers: String = "https://thumbnai
     }
     private fun page(game: String): String? {
         val o = JSONObject(Net.text("$wiki/w/api.php?format=json&formatversion=2&action=query&generator=search&gsrlimit=6&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=480&pilicense=any&gsrsearch=" + Net.enc("$game video game")))
+        if (o.has("error")) throw java.io.IOException("Wikipedia is busy")      // so it is asked again another time
         return Logic.wikiCover(o, game)
     }
     private fun seg(s: String) = Net.enc(s).replace("+", "%20")

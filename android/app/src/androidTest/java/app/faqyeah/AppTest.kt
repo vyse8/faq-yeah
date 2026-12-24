@@ -138,7 +138,7 @@ class AppTest {
         File(app.filesDir, "covers").deleteRecursively(); val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
         val srv = serve { path, _ -> asked += java.net.URLDecoder.decode(path, "UTF-8"); "image/png" to png }
         val from = Art(app, "http://127.0.0.1:${srv.localPort}", "http://127.0.0.1:${srv.localPort}")
-        assertNotNull(from.get("art/Sony - PlayStation/Xenogears (USA) (Disc 1)")); assertEquals("/Sony - PlayStation/Named_Boxarts/Xenogears (USA) (Disc 1).png", asked.single()); srv.close()
+        assertNotNull(from.get("art/Sony - PlayStation/Xenogears (USA) (Disc 1)")); assertEquals("/Sony_-_PlayStation/HEAD/Named_Boxarts/Xenogears (USA) (Disc 1).png", asked.single()); srv.close()
         assertNotNull("kept for later, offline", from.get("art/Sony - PlayStation/Xenogears (USA) (Disc 1)")); assertNull(from.get("art/../x/y")); assertNull(from.get("other/x"))
         page("Xenogears", two); open(); main { ReaderActivity.current!!.artFrom = from }; js("App.go('games')&&0"); until("the list of covers loads", 60) { js("App.covered") == "true" }; js("App.go('look'),App.go('games')")
         until("the cover shows") { js("[...document.querySelectorAll('.game .front')].some(i=>i.naturalWidth>100)") == "true" }; shot("covers")

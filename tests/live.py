@@ -10,8 +10,8 @@ for game in ['Golden Sun', 'Chrono Trigger', 'Final Fantasy VI', 'Super Mario 64
 def head(u):
     time.sleep(.5); r = urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'FAQYeah-test/0.3 (https://github.com/vyse8/faq-yeah)'}), timeout=30); b = r.read(); return r.status, len(b), b[:4]
 for sys_, name in [('Sony - PlayStation', 'Xenogears (USA) (Disc 1)'), ('Nintendo - Super Nintendo Entertainment System', 'Chrono Trigger (USA)'), ('Nintendo - Nintendo 64', 'Legend of Zelda, The - Ocarina of Time (USA)'), ('Nintendo - Game Boy Advance', 'Golden Sun (USA, Europe)')]:
-    try: print('COVER', name, head('https://thumbnails.libretro.com/' + urllib.parse.quote(sys_) + '/Named_Boxarts/' + urllib.parse.quote(name) + '.png'))
-    except Exception as e: print('COVER', name, e)
+    try: print('COVER', name, head('https://raw.githubusercontent.com/libretro-thumbnails/' + urllib.parse.quote(sys_.replace(' ', '_')) + '/HEAD/Named_Boxarts/' + urllib.parse.quote(name) + '.png'))
+    except Exception as e: raise SystemExit(f'COVER {name} {e}')
 for game in ['Hollow Knight', 'Stardew Valley', 'Hades', 'Celeste']:
     time.sleep(1); u = 'https://en.wikipedia.org/w/api.php?' + urllib.parse.urlencode({'format': 'json', 'formatversion': 2, 'action': 'query', 'generator': 'search', 'gsrlimit': 6, 'prop': 'pageimages|description', 'piprop': 'thumbnail', 'pithumbsize': 480, 'pilicense': 'any', 'gsrsearch': game + ' video game'})
-    r = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'FAQYeah-test/0.3 (https://github.com/vyse8/faq-yeah)'}), timeout=30)); print('WIKI', game, [(x['title'], x.get('description'), x.get('thumbnail', {}).get('source')) for x in r['query']['pages'][:4]])
+    r = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'FAQYeah-test/0.3 (https://github.com/vyse8/faq-yeah)'}), timeout=30)); print('WIKI', game, [(x['title'], x.get('description'), 'thumbnail' in x) for x in r['query']['pages'][:4]] if 'query' in r else r)

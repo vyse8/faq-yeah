@@ -1,6 +1,6 @@
 """Builds web/covers.txt, the list of games FAQ Yeah can find a cover for: python3 tools/covers.py [work folder]
 
-It holds names only. The app fetches a picture from libretro's public thumbnail server when it shows that game.
+It holds names only. The app fetches a picture from libretro's thumbnail library on GitHub when it shows that game.
 Each console is a line starting with '#', its libretro name and a short name, then one file name per line without '.png'.
 """
 import pathlib, re, subprocess, sys
