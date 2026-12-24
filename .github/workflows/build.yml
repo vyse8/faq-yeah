@@ -34,6 +34,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: ./gradlew testDebugUnitTest lintPreview assemblePreview --stacktrace
         working-directory: android
+      # Proves the signed build works, using a key made on the spot and thrown away.
+      - run: |
+          keytool -genkeypair -storetype PKCS12 -keystore /tmp/try.p12 -storepass tryout123 -alias faqyeah -keyalg RSA -keysize 2048 -validity 1 -dname CN=try
+          SIGNING_KEY="tryout123:$(base64 -w0 /tmp/try.p12)" ./gradlew assembleRelease
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+        working-directory: android
       - run: mkdir -p dist && cp android/app/build/outputs/apk/preview/app-preview.apk dist/FAQ-Yeah-preview.apk
       # With the SIGNING_KEY secret in place, tagged builds also produce the real app.
       - if: startsWith(github.ref, 'refs/tags/v') && env.SIGNING_KEY != ''

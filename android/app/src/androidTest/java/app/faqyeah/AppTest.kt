@@ -137,7 +137,7 @@ class AppTest {
         serve { _, body -> sent = body; "application/json" to """{"choices":[{"message":{"content":"Take it from the vault [1]."}}]}""".toByteArray() }.use { srv ->
             page("Ask Quest", two); open(); until("import") { js("App.playing") == "Ask Quest" && Inbox.list(app) == "[]" }
             js("Native.ai('openai','k','test-model','http://127.0.0.1:${srv.localPort}/v1')"); until("set up") { js("(document.querySelector('#rail [data-v=find]').click(),!!document.querySelector('#ask'))") == "true" }
-            js("(document.querySelector('#q').value='where is the key',document.querySelector('#ask').click())"); until("answer") { js("!!document.querySelector('.cite')") == "true" }; assertTrue(sent.contains("Take the key")); assertTrue(sent.contains("test-model")); shot("ask")
+            js("(document.querySelector('#q').value='where is the key',document.querySelector('#ask').click())"); until("does not spoil") { js("!!document.querySelector('#askall')") == "true" }; js("document.querySelector('#askall').click()"); until("answer") { js("!!document.querySelector('.cite')") == "true" }; assertTrue(sent.contains("Take the key")); assertTrue(sent.contains("test-model")); shot("ask")
         }
     }
 
