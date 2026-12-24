@@ -74,6 +74,11 @@ test('only things to do become checkboxes', () => {
 test('titles are tidied without losing meaning', () => {
   for (const [a, b] of [['THE TOWER OF BABEL [WT-14]', 'The Tower of Babel'], ['IV. KISLEV', 'IV. Kislev'], ['Items (Disc 2)', 'Items (Disc 2)'], ['Mosswood', 'Mosswood'], ["DAN'S HOUSE:", "Dan's House"], ['HP AND EP', 'HP and EP'], ['Boss: Redrum', 'Boss: Redrum']]) assert.equal(P.tidy(a), b);
 });
+test('finds your place from what the game shows', () => {
+  global.Parse = P; const L = require('../web/locate.js'), G = P.text(SAMPLE), at = (...q) => { const r = L.find(q, G, 0); return r.spots.length ? [r.sure, G[r.spots[0].s].title] : null; };
+  assert.deepEqual(at('Tidal Cave'), [true, 'Tidal Cave']); assert.deepEqual(at('OldLampjaw', 'HP 120'), [true, 'Tidal Cave'], 'words run together'); assert.deepEqual(at('Thornbacl', 'Thornback'), [true, 'Mosswood'], 'a misread letter');
+  for (const q of [['HP 120/300', 'Attack', 'Item', 'Run'], ['Press Start'], ['The weather is nice today'], ['99'], []]) assert.equal(at(...q), null, q.join());
+});
 test('covers: right game, right console, never the wrong number', async () => {
   global.Parse = P; const C = require('../web/covers.js'); await C.load(fs.readFileSync(path.join(__dirname, '../web/covers.txt'), 'utf8'));
   const b = (n, on = '') => decodeURIComponent(C.best(n, on));

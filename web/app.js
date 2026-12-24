@@ -93,6 +93,7 @@ function draw() {
   $('#where span').textContent = all[i].title;
   $('#where small').textContent = `Section ${i + 1} of ${all.length}`;
   if (head) { $('#prev').disabled = i === 0; $('#next').disabled = i === all.length - 1; const st = steps(i), dn = st.filter(b => p.done[key(i, b.n)]).length; $('#bar i').style.width = (S.set.step ? st.length ? dn / st.length * 100 : 0 : (i + 1) / all.length * 100) + '%'; }
+  $('#where2').hidden = !N || !head || S.set.step;
   const B = $('#body'); B.innerHTML = VIEWS[view](); fit(); paint();
   B.scrollTop = head ? p.y : 0;
   if (view === 'guide' && !flow && !(V && V.main)) openPages(g, true);
@@ -121,7 +122,7 @@ function guide() {
     ? sec.blocks.map((b, n) => b.kind === 'img' ? artHtml(b, i, n) : `<pre class="raw">${esc(b.raw || b.text)}</pre>`).join('')
     : sec.blocks.map((b, n) => isArt(b) ? artHtml(b, i, n) : ticks(b) ? `<button class="st ${done[key(i, n)] ? 'done' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" aria-pressed="${!!done[key(i, n)]}"><i></i><span>${miss(b)}${mark(b.text)}</span></button>`
       : `<button class="st txt ${P().here === key(i, n) ? 'here' : ''} ${b.li ? 'li' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" aria-pressed="${P().here === key(i, n)}">${b.li ? `<b>${/^\d/.test(b.li) ? esc(b.li) : '\u2022'}</b>` : ''}<span>${miss(b)}${mark(b.text)}</span></button>`).join('');
-  const tips = S.tips ? '' : `<div class="tips"><b>Quick tips</b><ul><li>Tap a line to mark your place. Lists of things to do get checkboxes.</li><li>Tap the title at the top to jump to any section.</li><li>Tap the letters at the top right for text size, colors, or one step at a time.</li></ul><button class="btn sm" id="gotit">Got it</button></div>`;
+  const tips = S.tips ? '' : `<div class="tips"><b>Quick tips</b><ul>${N ? "<li>Lost? Tap <b>Where am I?</b> and the guide finds your place from what's on your game's screen.</li>" : ''}<li>Tap a line to mark your place. Lists of things to do get checkboxes.</li><li>Tap the title at the top to jump to any section.</li><li>Tap the letters at the top right for text size, colors, or one step at a time.</li></ul><button class="btn sm" id="gotit">Got it</button></div>`;
   return col(tips + h + `<div class="pager">${i ? '<button class="btn plain" data-prev aria-label="Previous section">Back</button>' : ''}${last ? '<button class="btn soft" data-end>Finish guide</button>' : `<button class="btn" data-next>Next: ${S.set.veil && !seen(i + 1) ? 'section ' + (i + 2) : esc(secs()[i + 1].title)}</button>`}</div>`, 'read');
 }
 function jump() {
@@ -234,6 +235,7 @@ function look() {
     if (info.displays > 1) h += `<h2>Two screens</h2><div class="list"><div class="opt"><span>Buttons control<small>Or tap Pad in the menu any time</small></span>${seg('pad', [[true, 'Game'], [false, 'Guide']])}</div>${sw('auto', 'Open on the smaller screen')}<button class="row" id="move"><span><b>Move to the other screen</b></span>${svg('go')}</button></div>`;
   }
   h += `<h2>Reading</h2><div class="list">${reading()}${sw('veil', 'Hide names of sections ahead', 'Avoids spoilers')}${sw('dock', 'Map beside the text', 'On wide screens')}${N ? sw('art', 'Find covers for my games', 'Box art from the libretro library and Wikipedia') : ''}${N ? sw('awake', 'Keep the screen on') + sw('updates', 'Tell me about new versions', 'Asks GitHub about twice a day') : ''}</div>`;
+  if (info.eyes) h += `<h2>Where am I?</h2><div class="list"><button class="row" id="noeyes"><span><b>Stop seeing my game</b><small>FAQ Yeah will ask again next time</small></span></button></div>`;
   if (N) h += `<h2>Ask and translate</h2><div class="list">${aiSetup()}</div>`;
   return col(h + `<h2>Backup</h2><div class="card" style="display:flex;flex-direction:column;gap:12px"><p class="note">One file with every guide, your progress and your pins. To restore it, add the file like any other guide.</p><button class="btn soft" id="backup">${svg('save')}Save a backup</button></div>
     <h2>Controller</h2><div class="card note">L1 and R1 change section or page. The D-pad moves between steps. A marks a step done, B goes back, X switches to one step at a time, Y opens maps.</div><p class="note">FAQ Yeah ${esc(info.version || 'web')}. Free and open source, with no account, ads or tracking. Guides belong to the people who wrote them.</p>`);
@@ -497,6 +499,7 @@ async function fromNative(type, d) {
   else if (type === 'answer') { const w = waiting[d.id]; delete waiting[d.id]; if (w) d.error ? w[1](d.error) : w[0](d.text); }
   else if (type === 'info') { Object.assign(info, d); redraw(); }
   else if (type === 'toast') toast(d);
+  else if (type === 'seen') seen_(d);
   else if (type === 'inbox') await inbox();
 }
 const typingNow = () => /INPUT|TEXTAREA/.test(document.activeElement.tagName);
@@ -517,11 +520,38 @@ async function inbox() {                // pages saved in the browser and files 
   } } finally { busy = false; }
 }
 
+/* ---------- where am I? ---------- */
+const sheet = (title, h) => { $('#shade').hidden = false; $('#menu').innerHTML = `<div class="head2"><h2>${title}</h2><button class="btn plain sm" id="menudone">Close</button></div><div class="pick2">${h}</div>`; };
+let looking = 0;
+const lookBusy = on => { clearTimeout(looking); const b = $('#where2'); b.classList.toggle('busy', on); b.lastElementChild.textContent = on ? 'Looking' : 'Where am I?'; if (on) looking = setTimeout(() => lookBusy(false), 20000); };
+const shotPick = `<label class="btn soft file"><input type="file" id="shot" accept="image/*">Use a screenshot</label>`;
+function whereAmI() {
+  if (info.displays < 2 && !info.split) return sheet('Where am I?', `<p>Show a place name, a boss or some dialogue in your game, then do one of these:</p><ol class="how"><li>Take a screenshot and share it to <b>Where am I? (FAQ Yeah)</b>.</li><li>Or open your game beside FAQ Yeah in split screen, and tap <b>Where am I?</b> there.</li></ol>${shotPick}`);
+  if (!S.eyes && !info.eyes) return sheet('Where am I?', `<p>FAQ Yeah can read the words on your game's screen and open the guide at that spot.</p><p class="note">Android will ask you to share your screen. FAQ Yeah only looks when you tap the button. It reads the picture on this device, and never saves or sends it.</p><p class="note">It works best when a place name, a boss or some dialogue is showing.</p><button class="btn" data-eyes>Continue</button>`);
+  lookBusy(true); N.look();
+}
+const quoted = w => w.slice(0, 2).map(x => x[0].toUpperCase() + x.slice(1)).join(' ');
+function seen_(d) {
+  lookBusy(false); if (d.error) return toast(d.error);
+  const g = G(); if (!flows(g) || SRC[g.id] == null) return toast('Open a text guide first, then try again.');
+  const L = secs(), r = Locate.find(d.lines, L, P().s);
+  if (r.sure) return jumpTo(r.spots[0]);
+  if (r.spots.length) return sheet('Which one looks right?', `<div class="list">${r.spots.map(o => `<button class="row" data-spot="${o.s}.${o.n}"><span><b>${S.set.veil && !seen(o.s) ? 'Section ' + (o.s + 1) : esc(L[o.s].title)}</b><small>Section ${o.s + 1}, mentions ${esc(quoted(o.words))}</small></span>${svg('go')}</button>`).join('')}</div>`);
+  const said = r.read.sort((a, b) => b.length - a.length)[0];
+  toast(said ? `I read \u201c${said.slice(0, 40)}\u201d, but this guide doesn't mention it. Try when a place or boss name is showing.` : "I couldn't see any words. Try when a place name, a boss or some dialogue is showing.");
+}
+function jumpTo(o) {
+  const p = P(), was = p.s, y = p.y, here = p.here, L = secs(); menu(false); hl = ''; S.set.raw = false; go(o.s); P().here = key(o.s, o.n); redraw();
+  const t = $(`#body [data-n="${o.n}"],#body [data-art="${o.s}.${o.n}"]`); if (t) t.scrollIntoView({ block: 'center' }); save();
+  toast(`${o.words ? 'Saw ' + quoted(o.words) + '. ' : ''}You're in ${L[o.s].title}.`, () => { go(was, y); P().here = here; redraw(); });
+}
+$('#where2').onclick = whereAmI;
+
 /* ---------- events ---------- */
 const typing = on => { if (N) N.typing(on); };
 function visit(v) { keep(); typing(false); menu(false); if (V && !V.main && !(duo() && INSIDE.includes(v))) hideV(); if (v !== 'find') pdfHits++; if (v === 'add' && !want && now && !S.guides.some(g => Parse.sameGame(now.name, g.game))) return goAdd(now.name); view = v; hl = ''; edit = ''; draw(); }
 $('#rail').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('pad' in b.dataset) { S.set.pad = !S.set.pad; push(); rail(); save(); toast(S.set.pad ? 'Your buttons control the game.' : 'Your buttons control the guide.'); return; } if (b.dataset.v === 'add') { want = ''; lib = null; } visit(b.dataset.v); };
-$('#aa').onclick = () => menu(true); $('#shade').onclick = e => { if (e.target.id === 'shade' || e.target.closest('#menudone')) { menu(false); return; } const b = e.target.closest('[data-set],[data-fs]'); if (b) { setting(b.dataset); menu(true); } };
+$('#aa').onclick = () => menu(true); $('#shade').onclick = e => { if (e.target.id === 'shade' || e.target.closest('#menudone')) { menu(false); return; } const w = e.target.closest('[data-spot],[data-eyes]'); if (w) { if (w.dataset.spot) { const [s, n] = w.dataset.spot.split('.').map(Number); jumpTo({ s, n }); } else { S.eyes = true; save(); menu(false); whereAmI(); } return; } const b = e.target.closest('[data-set],[data-fs]'); if (b) { setting(b.dataset); menu(true); } };
 $('#prev').onclick = () => { hl = ''; go(P().s - 1); }; $('#next').onclick = () => { hl = ''; go(P().s + 1); };
 $('#where').onclick = () => visit('jump');
 function setting(d) {
@@ -561,6 +591,7 @@ $('#body').addEventListener('click', async e => {
   else if (d.fs || d.set) setting(d);
   else if (d.lib) { N.libGet(d.lib); lib = { ...lib, got: d.lib }; $('#found').innerHTML = found(); }
   else if (d.link) { const l = links[+d.link]; N.openGuide(l.url, want.trim(), !!l.list); }
+  else if (b.id === 'noeyes') N.stopLooking();
   else if (b.id === 'getup') N.getUpdate();
   else if (b.id === 'laterup') { update = null; redraw(); }
   else if (b.id === 'findnow') goAdd(now.name);
@@ -590,6 +621,7 @@ $('#body').addEventListener('change', e => { if (e.target.id === 'file' && e.tar
 // The Android window ignores the keyboard while the game has the buttons, so ask for focus the moment a field is touched.
 $('#body').addEventListener('pointerdown', e => { if (e.target.matches('input:not([type=file]),textarea')) typing(true); });
 $('#body').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.form) { e.target.blur(); typing(false); if (e.target.id === 'pageno') $('#pagego').click(); if (e.target.id === 'q' && info.ai && /\?$/.test(q)) ask(); } });
+$('#shade').addEventListener('change', async e => { const f = e.target.id === 'shot' && e.target.files[0]; if (!f) return; menu(false); lookBusy(true); const u = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); N.readShot(btoa(s)); });
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) add([...e.dataTransfer.files]); });
 /* Keys, web gamepads and Android's buttons all end up here. Returns false when there was nothing to go back from. */
 function act(a) {

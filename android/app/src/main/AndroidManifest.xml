@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <queries><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -54,6 +56,12 @@
                 <data android:mimeType="application/x-cbz" />
             </intent-filter>
         </activity>
+
+        <!-- Share a screenshot to "Where am I?" and the guide opens at that place. -->
+        <activity-alias android:name=".FindPlace" android:targetActivity=".ImportActivity" android:exported="true" android:label="@string/place_label">
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="image/*" /></intent-filter>
+        </activity-alias>
+        <service android:name=".Eyes" android:exported="false" android:foregroundServiceType="mediaProjection" />
 
         <!-- Open to every app on purpose, so launchers can report the game. It only ever sets a name on screen. -->
         <receiver android:name=".PlayingReceiver" android:exported="true" tools:ignore="ExportedReceiver">

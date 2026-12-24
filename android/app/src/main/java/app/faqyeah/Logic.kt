@@ -71,6 +71,26 @@ object Logic {
         val want = key(asked)
         return titles.distinct().map { it to key(it) }.filter { it.second.containsAll(want) }.sortedBy { it.second.size - want.size }.map { it.first }
     }
+    /** Groups marked pixels that touch into boxes: left, top, right, bottom. Each grows a little, because the marks sit inside the letters. */
+    fun patches(map: FloatArray, w: Int, h: Int): List<FloatArray> {
+        val seen = BooleanArray(w * h); val todo = IntArray(w * h); val out = mutableListOf<FloatArray>()
+        for (start in map.indices) {
+            if (seen[start] || map[start] <= .3f) continue
+            var n = 0; todo[n++] = start; seen[start] = true; var l = w; var t = h; var r = 0; var b = 0
+            while (n > 0) { val p = todo[--n]; val x = p % w; val y = p / w; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y
+                for (dy in -1..1) for (dx in -1..1) { val nx = x + dx; val ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; val q = ny * w + nx; if (!seen[q] && map[q] > .3f) { seen[q] = true; todo[n++] = q } } }
+            val bw = r - l + 1; val bh = b - t + 1; if (bw < 4 || bh < 4) continue
+            var sum = 0f; for (y in t..b) for (x in l..r) sum += map[y * w + x]; if (sum / (bw * bh) < .4f) continue
+            val g = bw * bh * 1.6f / (2 * (bw + bh)); out += floatArrayOf(maxOf(0f, l - g), maxOf(0f, t - g), minOf(w.toFloat(), r + 1 + g), minOf(h.toFloat(), b + 1 + g))
+        }
+        return out
+    }
+    /** Turns the reading model's scores, one row for each step along the line, into text. Null when it is mostly guessing. */
+    fun letters(scores: FloatArray, steps: Int, n: Int, keys: List<String>): String? {
+        val s = StringBuilder(); var sure = 0f; var count = 0; var was = 0
+        for (i in 0 until steps) { var k = 0; for (j in 1 until n) if (scores[i * n + j] > scores[i * n + k]) k = j; if (k != 0 && k != was) { s.append(keys.getOrElse(k) { "" }); sure += scores[i * n + k]; count++ }; was = k }
+        return s.toString().trim().takeIf { it.length > 1 && sure / count > .6f }
+    }
     /** Versions as numbers, so 0.10 beats 0.9 and a finished version beats its own previews. */
     fun version(v: String): List<Int> { val m = Regex("(\\d+)\\.(\\d+)(?:\\.(\\d+))?(-\\D*(\\d+)?)?").find(v) ?: return emptyList(); val g = m.groupValues; return listOf(g[1].toInt(), g[2].toInt(), g[3].toIntOrNull() ?: 0, if (g[4].isEmpty()) Int.MAX_VALUE else g[5].toIntOrNull() ?: 0) }
     /** The newest release that has this app's file and is newer than this one: its version and where to get it. */

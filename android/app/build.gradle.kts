@@ -10,7 +10,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.startsWith("v") }?.removePrefix("v") ?: "0.4.0"
+        versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.startsWith("v") }?.removePrefix("v") ?: "0.5.0"
         manifestPlaceholders["label"] = "FAQ Yeah"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -26,12 +26,15 @@ android {
         storeFile = file; storePassword = secret.substringBefore(':'); keyAlias = "faqyeah"; keyPassword = secret.substringBefore(':'); storeType = "pkcs12"
     }
     buildTypes {
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("private") }
+        release { isMinifyEnabled = false; ndk { abiFilters += "arm64-v8a" }; signingConfig = signingConfigs.findByName("private") }
         create("preview") { initWith(getByName("release")); applicationIdSuffix = ".preview"; manifestPlaceholders["label"] = "FAQ Yeah Preview"; signingConfig = signingConfigs.getByName("preview") }
-        debug { applicationIdSuffix = ".debug"; manifestPlaceholders["label"] = "FAQ Yeah Debug" }
+        debug { ndk { abiFilters += listOf("x86_64", "arm64-v8a") }; applicationIdSuffix = ".debug"; manifestPlaceholders["label"] = "FAQ Yeah Debug" }
     }
     buildFeatures { buildConfig = true }
     sourceSets["main"].assets.srcDir("../../web")      // the reader is the same code as the web version
+    sourceSets["main"].assets.srcDir("src/main/ocr")    // the models behind "Where am I?"
+    androidResources { noCompress += "onnx" }
+    packaging { jniLibs.useLegacyPackaging = true }     // a much smaller download
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isReturnDefaultValues = true }
@@ -41,6 +44,7 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.13.0")
     implementation("androidx.core:core:1.15.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:runner:1.6.2")

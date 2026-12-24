@@ -133,6 +133,33 @@ class AppTest {
         }
     }
 
+    /** A picture like an old game's: tiny letters, blown up without smoothing. */
+    private fun pixelScreen(vararg lines: String): Bitmap {
+        val small = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(small); c.drawColor(0xFF28543A.toInt()); c.drawRect(10f, 100f, 310f, 172f, android.graphics.Paint().apply { color = 0xFF1A1450.toInt() })
+        val p = android.graphics.Paint().apply { color = -1; textSize = 15f; isAntiAlias = false; typeface = android.graphics.Typeface.MONOSPACE }; lines.forEachIndexed { i, l -> c.drawText(l, 20f, 122f + i * 20, p) }; return Bitmap.createScaledBitmap(small, 1600, 900, false)
+    }
+    @Test fun readsPixelText() {
+        val t = System.currentTimeMillis(); val got = Words.get(app).read(pixelScreen("Skeleton Bomber", "You found the key!")).joinToString(" ") { it.text }; println("read in ${System.currentTimeMillis() - t} ms: $got")
+        assertTrue(got, got.replace(" ", "").contains("SkeletonBomber", true)); assertTrue(got, got.contains("key", true)); assertTrue(Words.blank(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)))
+    }
+    @Test fun aSharedScreenshotFindsThePlace() {
+        page("Place Quest", two); open(); until("import") { js("App.playing") == "Place Quest" && Inbox.list(app) == "[]" }; ReaderActivity.shot = java.io.ByteArrayOutputStream().also { pixelScreen("Sunken Vault").compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("jumps to the place", 60) { section == "Sunken Vault" }
+    }
+    @Test fun whereAmI() {
+        assumeTrue("needs a second display", screens.size > 1); fun sh(c: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { it.readBytes() }
+        sh("appops set ${app.packageName} PROJECT_MEDIA allow")          // stands in for the person saying yes
+        val png = java.io.ByteArrayOutputStream().also { pixelScreen("Sunken Vault", "It is dark here.").compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        serve { path, _ -> if ("png" in path) "image/png" to png else "text/html" to "<body style='margin:0;background:#000'><img src='/game.png' style='width:100%'></body>".toByteArray() }.use { srv ->
+            page("Eyes Quest", two); open(); until("import") { js("App.playing") == "Eyes Quest" && Inbox.list(app) == "[]" }; assertNotEquals("the guide is on the other screen", 0, ReaderActivity.current!!.screen())
+            val mon = ins.addMonitor(BrowserActivity::class.java.name, null, false); app.startActivity(Intent(app, BrowserActivity::class.java).putExtra("url", "http://127.0.0.1:${srv.localPort}/").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(0).toBundle())
+            val b = ins.waitForMonitorWithTimeout(mon, 15000) as BrowserActivity; until("the game shows") { js("!!document.querySelector('img').naturalWidth", b.web) == "true" }; Thread.sleep(1500)
+            js("document.querySelector('#where2').click()"); js("document.querySelector('[data-eyes]').click()"); until("Android lets it look", 40) { Eyes.on != null }; until("finds the place", 60) { section == "Sunken Vault" }; shot("where-am-i")
+            js("App.go('guide');App.act('prev')"); until("goes back") { section != "Sunken Vault" }; js("document.querySelector('#where2').click()"); until("looks again without asking", 40) { section == "Sunken Vault" }
+            js("Native.stopLooking()"); until("stops when told") { Eyes.on == null }; main { b.finish() }
+        }
+    }
+
     @Test fun fromGameToReadingInThreeTaps() {
         val on = "<script>window.FAQ_TEST=1</script>"; val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
         serve { path, _ -> seen += path; "text/html" to when {

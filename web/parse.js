@@ -191,6 +191,6 @@ const Parse = (() => {
       return { title: sh.getAttribute('name') || 'Sheet', blocks: out };
     }).filter(Boolean);
   }
-  return { text, html, json, xlsx, match, sameGame, rank, words, title, tidy };
+  return { text, html, json, xlsx, match, sameGame, rank, words, title, tidy, REF, COMMON };
 })();
 if (typeof module !== 'undefined') module.exports = Parse;

@@ -144,6 +144,12 @@ pre{margin:0;font-family:"Overpass Mono",Consolas,monospace;line-height:1.18;whi
 .reply{background:var(--soft);color:var(--onsoft);border-radius:var(--r);padding:6px 16px;font:400 var(--fs)/1.5 var(--read,Overpass,sans-serif)}.reply p{margin:10px 0}
 .cite{background:var(--acc);color:#fff;font:600 14px/1 Overpass,sans-serif;min-width:28px;height:28px;border-radius:14px;margin:0 2px;vertical-align:middle;text-align:center}
 
+#pane{position:relative}
+#where2{position:absolute;right:14px;bottom:14px;z-index:2;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:26px;background:var(--acc);color:var(--onacc);font-weight:800;font-size:16px;box-shadow:0 4px 18px #0007}
+#where2 svg{width:22px;height:22px}#where2.busy{opacity:.8}#where2.busy svg{animation:bob .7s infinite alternate ease-in-out}@keyframes bob{to{transform:translateY(-4px)}}
+.col.read{padding-bottom:84px}
+.pick2{padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px}
+
 /* Sheet for reading options */
 #shade{position:absolute;inset:0;background:#0008;z-index:5;display:flex;align-items:flex-end;justify-content:center}
 #menu{background:var(--card);border-radius:24px 24px 0 0;width:100%;max-width:560px;max-height:88%;overflow-y:auto;padding:16px 4px 12px}

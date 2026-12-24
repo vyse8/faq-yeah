@@ -37,6 +37,14 @@ class LogicTest {
         assertEquals("Some Game", Logic.bestTitles(all, "Some Game (USA).zip").first()); assertEquals(listOf("Some Game II"), Logic.bestTitles(all, "some game 2")); assertEquals(listOf("Some Game: The Long Subtitle"), Logic.bestTitles(all, "Long Subtitle"))
         assertEquals(listOf("C 1", "C 2", "C 10"), listOf("C 10", "C 2", "C 1").sortedBy(Logic::natural))
     }
+    @Test fun findsPatchesOfText() {
+        val w = 40; val h = 20; val m = FloatArray(w * h); for (y in 3..7) for (x in 5..20) m[y * w + x] = .9f; for (y in 12..16) for (x in 25..36) m[y * w + x] = .8f; m[0] = .9f
+        val p = Logic.patches(m, w, h); assertEquals("a lone speck is not text", 2, p.size); assertTrue(p[0][0] < 5 && p[0][2] > 21 && p[1][1] < 12)
+    }
+    @Test fun turnsScoresIntoWords() {
+        val keys = listOf("", "H", "i", " "); fun row(k: Int, v: Float = .9f) = FloatArray(4) { if (it == k) v else (1 - v) / 3 }.toList()
+        assertEquals("Hii", Logic.letters((row(1) + row(1) + row(0) + row(2) + row(0) + row(2)).toFloatArray(), 6, 4, keys)); assertNull("guesses are dropped", Logic.letters((row(1, .4f) + row(2, .4f)).toFloatArray(), 2, 4, keys)); assertNull(Logic.letters(row(0).toFloatArray(), 1, 4, keys))
+    }
     @Test fun updates() {
         fun rel(tag: String, file: String = "FAQ-Yeah.apk") = "{\"tag_name\":\"$tag\",\"assets\":[{\"name\":\"$file\",\"browser_download_url\":\"https://github.com/vyse8/faq-yeah/$tag\"}]}"
         val all = "[${rel("v0.9.0")},${rel("v0.10.0-preview.2")},${rel("v0.10.0-preview.10")},${rel("v0.11.0", "other.apk")}]"

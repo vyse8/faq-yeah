@@ -94,11 +94,13 @@ class ReaderActivity : Activity() {
     override fun onStart() { super.onStart(); watcher.start() }
     override fun onPause() { web.evaluateJavascript("window.App&&App.flush&&App.flush()&&0", null); super.onPause() }
     override fun onStop() { watcher.stop(); super.onStop() }
-    override fun onResume() { super.onResume(); web.onResume(); send("info", info()); send("inbox", null) }
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); send("inbox", null) }
+    override fun onResume() { super.onResume(); web.onResume(); send("info", info()); send("inbox", null); shared() }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); send("inbox", null); shared() }
+    override fun onMultiWindowModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onMultiWindowModeChanged(on, c); send("info", info()) }
     override fun onDestroy() {
         (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displays)
         if (current === this) current = null
+        if (isFinishing) Eyes.close(this)
         watcher.stop(); work.shutdownNow(); (web.parent as? FrameLayout)?.removeView(web); web.destroy(); super.onDestroy()
     }
 
@@ -107,7 +109,7 @@ class ReaderActivity : Activity() {
         private fun changed() { focusRule(); send("info", info()) }
     }
     private fun info() = JSONObject().put("companion", screens() > 1).put("displays", screens()).put("version", BuildConfig.VERSION_NAME).put("raUser", prefs.getString("raUser", ""))
-        .put("esde", prefs.contains("esde")).put("usage", GameWatcher.usageAllowed(this)).put("lang", java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH))
+        .put("split", isInMultiWindowMode).put("eyes", Eyes.on != null).put("esde", prefs.contains("esde")).put("usage", GameWatcher.usageAllowed(this)).put("lang", java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH))
         .put("ai", prefs.getString("aiModel", "").orEmpty().isNotEmpty()).put("aiKind", prefs.getString("aiKind", "gemini")).put("aiModel", prefs.getString("aiModel", "")).put("aiBase", prefs.getString("aiBase", ""))
     private var newer: Pair<String, String>? = null
     /** Asks GitHub, about twice a day, whether there is a newer version. Nothing about the person or their games is sent. */
@@ -134,6 +136,35 @@ class ReaderActivity : Activity() {
         val v = when (value) { null -> "null"; is JSONObject -> value.toString(); else -> JSONObject.quote(value.toString()) }
         web.evaluateJavascript("window.App&&App.fromNative(${JSONObject.quote(type)},$v)", null)
     }
+
+    /* ---- where am I ---- */
+    private fun look() {
+        if (Eyes.on != null) { see(); return }
+        runCatching { startActivityForResult(Eyes.ask(this), EYES) }.onFailure { seen(null, "This device doesn't allow looking at the screen. You can share a screenshot to FAQ Yeah instead.") }
+    }
+    /** The person answered Android's question, and the service that holds their permission is ready, or not. */
+    fun eyesOpen(ok: Boolean) { ui.post { send("info", info()); if (ok) ui.postDelayed({ see() }, 350) else seen(null, "The game's screen couldn't be opened. Try again.") } }
+    fun eyesClosed() { ui.post { if (current === this) send("info", info()) } }
+    private fun see() {
+        // When the guide shares the game's screen, leave the guide's own words out of the picture.
+        val mine = if (screen() == android.view.Display.DEFAULT_DISPLAY) IntArray(2).let { root.rootView.getLocationOnScreen(it); android.graphics.Rect(it[0], it[1], it[0] + root.rootView.width, it[1] + root.rootView.height) } else null
+        val full = android.graphics.Point().also { @Suppress("DEPRECATION") (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(it) }
+        work.execute {
+            val b = runCatching { Eyes.on?.look() }.getOrNull()
+            if (b == null || Words.blank(b)) { seen(null, "The game's screen came back empty. If it's asleep or showing protected video, there's nothing to read."); return@execute }
+            if (mine != null) { val k = b.width / full.x.toFloat(); android.graphics.Canvas(b).drawRect(mine.left * k, mine.top * k, mine.right * k, mine.bottom * k, android.graphics.Paint().apply { color = Color.BLACK }) }
+            read(b)
+        }
+    }
+    fun read(b: android.graphics.Bitmap) { try { seen(Words.get(this).read(b).map { it.text }, null) } catch (e: Throwable) { seen(null, "The words on that screen couldn't be read.") } }
+    private fun seen(lines: List<String>?, problem: String?) { ui.post { send("seen", JSONObject().put("lines", org.json.JSONArray(lines.orEmpty())).put("error", problem ?: JSONObject.NULL)) } }
+    private fun picture(bytes: ByteArray) {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600)) })
+        if (b == null) seen(null, "That picture couldn't be opened.") else read(b)
+    }
+    /** A screenshot shared to "Where am I?" from another app. */
+    private fun shared() { val s = shot ?: return; shot = null; work.execute { picture(s) } }
 
     /* ---- who gets the buttons ---- */
     /**
@@ -196,7 +227,9 @@ class ReaderActivity : Activity() {
 
     @Deprecated("Plain activity results keep the app free of extra libraries")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
-        if (code == PICK) {
+        if (code == EYES) {
+            if (result == RESULT_OK && data != null) runCatching { Eyes.open(this, result, data) }.onFailure { eyesOpen(false) } else seen(null, "No problem. You can also take a screenshot and share it to FAQ Yeah.")
+        } else if (code == PICK) {
             val clip = data?.clipData
             val uris = when { result != RESULT_OK || data == null -> null; clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }; else -> data.data?.let { arrayOf(it) } }
             picker?.onReceiveValue(uris); picker = null
@@ -231,6 +264,9 @@ class ReaderActivity : Activity() {
         @JavascriptInterface fun openBrowser(url: String, game: String) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game) } }
         @JavascriptInterface fun openGuide(url: String, game: String, list: Boolean) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game, list) } }
         @JavascriptInterface fun getUpdate() { ui.post { newer?.let { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.second))) } } } }
+        @JavascriptInterface fun look() { ui.post { this@ReaderActivity.look() } }
+        @JavascriptInterface fun stopLooking() { ui.post { Eyes.close(this@ReaderActivity) } }
+        @JavascriptInterface fun readShot(b64: String) = work.execute { picture(Base64.decode(b64, Base64.DEFAULT)) }
         @JavascriptInterface fun inbox(): String = Inbox.list(this@ReaderActivity)
         @JavascriptInterface fun inboxDone(name: String) = Inbox.done(this@ReaderActivity, name)
         @JavascriptInterface fun ra(user: String, key: String) { prefs.edit().putString("raUser", user).putString("raKey", key).apply(); watcher.signedIn() }
@@ -266,7 +302,9 @@ class ReaderActivity : Activity() {
     companion object {
         /** The open reader, if there is one. Cleared in onDestroy. */
         @SuppressLint("StaticFieldLeak") var current: ReaderActivity? = null; private set
-        private const val PICK = 1; private const val SAVE = 2; private const val ESDE = 3
+        private const val PICK = 1; private const val SAVE = 2; private const val ESDE = 3; private const val EYES = 4
+        /** A shared screenshot waiting for the reader to open. */
+        @Volatile var shot: ByteArray? = null
         private const val CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
 }

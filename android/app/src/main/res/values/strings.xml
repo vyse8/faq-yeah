@@ -2,6 +2,11 @@
 <resources>
     <string name="app_name">FAQ Yeah</string>
     <string name="import_label">Add to FAQ Yeah</string>
+    <string name="place_label">Where am I? (FAQ Yeah)</string>
+    <string name="eyes_channel">Where am I?</string>
+    <string name="eyes_title">FAQ Yeah can see your game</string>
+    <string name="eyes_text">It only looks when you tap Where am I?</string>
+    <string name="eyes_stop">Stop</string>
     <string name="adding">Adding to FAQ Yeah</string>
     <string name="nothing_to_add">There was nothing here to add.</string>
     <string name="save_page">Save this guide</string>

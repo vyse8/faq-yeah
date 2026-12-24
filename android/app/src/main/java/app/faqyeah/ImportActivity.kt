@@ -16,6 +16,9 @@ class ImportActivity : Activity() {
         val p = (20 * resources.displayMetrics.density).toInt()
         setContentView(TextView(this).apply { setText(R.string.adding); textSize = 17f; setPadding(p, p, p, p) })
         if (state != null) return
+        if (componentName.className.endsWith("FindPlace")) {
+            Thread { runCatching { ReaderActivity.shot = contentResolver.openInputStream(uris().first { it.scheme == "content" })!!.use { it.readBytes() } }; runOnUiThread { Screens.openReader(this); finish() } }.start(); return
+        }
         val uris = uris(); val text = intent.getStringExtra(Intent.EXTRA_TEXT); val link = text?.let { Regex("https?://\\S+").find(it)?.value }
         if (uris.isEmpty() && link != null && text.trim().length < link.length + 200) { BrowserActivity.open(this, link, ""); finish(); return }
         Thread {

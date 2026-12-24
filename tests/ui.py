@@ -106,6 +106,16 @@ async def main():
         await t.evaluate("App.flush()"); await t.reload(); await t.evaluate('App.ready'); check('a recent guide comes straight back', await t.evaluate('App.view') == 'guide' and await t.evaluate('App.playing') == 'Deep Quest')
         early = await t.context.new_page(); await early.add_init_script(STUB); await early.goto(base, wait_until='commit'); await early.evaluate("window.App && App.flush()"); await early.wait_for_function('!!window.App'); await early.evaluate('App.ready'); check('an early pause cannot wipe the library', await early.evaluate('App.playing') == 'Deep Quest'); await early.close()
 
+        # where am I?
+        await t.evaluate("App.fromNative('info',{displays:2,companion:true,eyes:false})"); await t.evaluate("App.open('sample',{s:0})"); await t.wait_for_function("document.querySelector('#where b').textContent.includes('Saltlight Harbor')"); await t.evaluate("document.querySelector('#toast').hidden=true"); await shot(t, 'thor-where')
+        await t.click('#where2'); check('says what it does before asking', 'never saves or sends' in await t.inner_text('#menu')); await shot(t, 'thor-where-ask'); await t.click('[data-eyes]'); check('then looks', bool(await last(t, 'look')) and 'Looking' in await t.inner_text('#where2'))
+        await t.evaluate("App.fromNative('seen',{lines:['OId Lampjaw','HP 120/300'],error:null})"); check('jumps to the boss on screen', await title(t) == 'Tidal Cave' and 'Lampjaw' in await t.inner_text('.st.here') and 'Tidal Cave' in await toast(t)); await shot(t, 'thor-found')
+        await t.click('#toast button'); check('and back again', await title(t) == 'Saltlight Harbor')
+        await t.click('#where2'); await t.evaluate("App.fromNative('seen',{lines:['Attack','Item','Start'],error:null})"); check('admits when it does not know', await title(t) == 'Saltlight Harbor' and "see any words" in (await toast(t)) + 'x' or "doesn't mention" in await toast(t))
+        await t.evaluate("App.fromNative('seen',{lines:['Moss Key'],error:null})"); check('asks when two places fit', await t.locator('[data-spot]').count() == 2); await shot(t, 'thor-which'); await t.click('[data-spot] >> nth=1'); check('and goes where you say', await title(t) in ('Mosswood', 'Tidal Cave'))
+        await t.evaluate("App.fromNative('info',{displays:1,companion:false,split:false})"); await t.click('#where2'); check('one screen: offers a screenshot instead', await t.locator('#shot').count() == 1); await t.set_input_files('#shot', [{'name': 's.png', 'mimeType': 'image/png', 'buffer': png(20, 20, (0, 0, 0))}]); await t.wait_for_function("calls.some(c=>c[0]==='readShot')"); check('which goes to Android to read', True)
+        await t.evaluate("App.fromNative('info',{displays:2,companion:true})")
+
         # a phone
         f = await page(390, 780); await shot(f, 'phone-welcome'); await f.click('#see'); await f.click('#gotit'); await shot(f, 'phone-read')
         await f.click('#where'); check('later names are hidden', await f.locator('.row >> text=Name hidden').count() == 3); await shot(f, 'phone-contents')
