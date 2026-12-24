@@ -72,4 +72,3 @@ you get the shorter ending.
 
 Light the lamp and watch the harbor. That is the end of this sample.
 `;
-const PLACES = ['Saltlight Harbor', 'Mosswood', 'Tidal Cave', 'Lighthouse'];

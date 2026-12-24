@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
@@ -35,6 +36,7 @@ import kotlin.math.abs
 /** Shows the reader, and decides who gets the buttons: this window or the game on the other screen. */
 class ReaderActivity : Activity() {
     lateinit var web: WebView; private set
+    private lateinit var root: FrameLayout
     private lateinit var watcher: GameWatcher
     private val ui = Handler(Looper.getMainLooper())
     private var typing = false
@@ -53,7 +55,7 @@ class ReaderActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         current = this
-        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        root = FrameLayout(this).apply { setBackgroundColor(0xFF0F1115.toInt()) }
         web = WebView(this)
         root.addView(web); setContentView(root)
         root.setOnApplyWindowInsetsListener { v, insets -> pad(v, insets); insets.consumeAll() }
@@ -61,7 +63,7 @@ class ReaderActivity : Activity() {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/inbox/", WebViewAssetLoader.InternalStoragePathHandler(this, Inbox.dir(this)))
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
-        web.setBackgroundColor(0xFF000000.toInt())
+        web.setBackgroundColor(0xFF0F1115.toInt())
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; textZoom = 100; allowFileAccess = false; allowContentAccess = false; setSupportZoom(false) }
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
@@ -206,6 +208,12 @@ class ReaderActivity : Activity() {
             val o = JSONObject(json); prefs.edit().apply { for (k in listOf("pad", "auto", "awake", "follow")) if (o.has(k)) putBoolean(k, o.getBoolean(k)) }.apply(); ui.post { focusRule() }
         }
         @JavascriptInterface fun typing(on: Boolean) { ui.post { this@ReaderActivity.typing(on) } }
+        /** Match the space around the page, and the system icons in it, to the reader's colors. */
+        @JavascriptInterface fun bars(background: String, panel: String, light: Boolean) { ui.post { runCatching {
+            root.setBackgroundColor(Color.parseColor(background)); web.setBackgroundColor(Color.parseColor(background))
+            @Suppress("DEPRECATION") run { window.statusBarColor = Color.parseColor(background); window.navigationBarColor = Color.parseColor(panel) }
+            androidx.core.view.WindowCompat.getInsetsController(window, root).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
+        } } }
         @JavascriptInterface fun ready() = watcher.repeat()
         @JavascriptInterface fun move() { ui.post { Screens.move(this@ReaderActivity) } }
         @JavascriptInterface fun openBrowser(url: String, game: String) { ui.post { this@ReaderActivity.typing(false); BrowserActivity.open(this@ReaderActivity, url, game) } }

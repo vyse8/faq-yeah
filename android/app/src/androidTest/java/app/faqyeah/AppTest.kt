@@ -41,7 +41,8 @@ class AppTest {
     private val section get() = js("document.querySelector('#where b').textContent")
     private val screens get() = app.getSystemService(DisplayManager::class.java).displays
 
-    private fun open() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("reader starts") { ReaderActivity.current != null && js("!!window.App") == "true" }; js("App.ready.then(()=>window.up=1)&&0"); until("library loads") { js("window.up") == "1" }; js("App.act('back')") }
+    private fun open() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("reader starts") { ReaderActivity.current != null && js("!!window.App") == "true" }; js("App.ready.then(()=>window.up=1)&&0"); until("library loads") { js("window.up") == "1" }}
+    private fun sample() { js("App.open('sample')&&0"); until("sample opens") { js("App.view+App.playing") == "guideSaltlight" } }
     /** A tiny web server on this device. */
     private fun serve(answer: (String, String) -> Pair<String, ByteArray>): ServerSocket = ServerSocket(0).also { srv -> Thread { runCatching { while (true) { val c = srv.accept(); Thread { runCatching { c.use {
         val r = c.getInputStream().buffered(); fun line(): String { val b = StringBuilder(); while (true) { val x = r.read(); if (x < 0 || x == 10) break; if (x != 13) b.append(x.toChar()) }; return b.toString() }
@@ -59,7 +60,7 @@ class AppTest {
     @Before fun setUp() { app.prefs.edit().clear().commit(); Inbox.dir(app).listFiles()?.forEach { it.delete() } }
     @After fun tearDown() { runCatching { close() } }
 
-    @Test fun opensOffline() { open(); assertEquals("true", js("App.native")); assertEquals("Saltlight Harbor", section); assertEquals("true", js("document.fonts.check('16px Overpass')")); shot("reader") }
+    @Test fun opensOffline() { open(); assertEquals("true", js("App.native")); assertEquals("Saltlight Harbor", section); assertEquals("true", js("document.fonts.check('16px Overpass')")); sample(); shot("reader") }
 
     @Test fun progressSurvivesRestart() {
         open(); page("Restart Quest", two); main { ReaderActivity.current!!.send("inbox", null) }; until("import") { js("App.playing") == "Restart Quest" && Inbox.list(app) == "[]" }
@@ -68,17 +69,17 @@ class AppTest {
     }
 
     @Test fun controllerButtonsReachTheGuide() {
-        open(); val a = ReaderActivity.current!!
+        open(); sample(); val a = ReaderActivity.current!!
         fun press(code: Int) { for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) main { a.dispatchKeyEvent(KeyEvent(0, 0, act, code, 0, 0, 0, 0, 0, InputDevice.SOURCE_GAMEPAD)) } }
         val first = section; press(KeyEvent.KEYCODE_BUTTON_R1); until("R1") { section != first }; press(KeyEvent.KEYCODE_BUTTON_L1); until("L1") { section == first }
-        press(KeyEvent.KEYCODE_BUTTON_Y); until("Y opens maps") { js("document.querySelector('#body h2').textContent") == "Maps and tables" }; press(KeyEvent.KEYCODE_BUTTON_B); until("B goes back") { js("document.querySelector('#head').hidden") == "false" }
+        press(KeyEvent.KEYCODE_BUTTON_Y); until("Y opens maps") { js("App.view") == "maps" }; press(KeyEvent.KEYCODE_BUTTON_B); until("B goes back") { js("App.view") == "guide" }
     }
 
     @Test fun opensOnTheSmallerScreenAndLeavesButtonsWithTheGame() {
         assumeTrue("needs a second display", screens.size > 1); val small = Screens.preferred(app)!!; open(); val a = ReaderActivity.current!!
         assertEquals("on the smaller screen", small, a.screen())
         val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        assertTrue("game keeps the buttons", main { a.window.attributes.flags } and flag != 0); assertEquals("true", js("!!document.querySelector('.pad')")); shot("second-screen")
+        assertTrue("game keeps the buttons", main { a.window.attributes.flags } and flag != 0); assertEquals("true", js("!!document.querySelector('.pad')")); sample(); shot("second-screen")
         js("document.querySelector('.pad').click()"); until("Pad switches to the guide") { main { a.window.attributes.flags } and flag == 0 }
         js("document.querySelector('.pad').click()"); until("and back") { main { a.window.attributes.flags } and flag != 0 }
         js("Native.typing(true)"); until("typing takes focus") { main { a.window.attributes.flags } and flag == 0 }; js("Native.typing(false)"); until("and returns it") { main { a.window.attributes.flags } and flag != 0 }
@@ -108,7 +109,7 @@ class AppTest {
         until("guide opens with its picture") { js("!!document.querySelector('.pic img')&&document.querySelector('.pic img').src.startsWith('data:image/png')") == "true" }; assertEquals("Castle", section); shot("saved-page")
     }
 
-    @Test fun firstRunSaysWhatToDo() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("games view") { js("!!document.querySelector('#gname')") == "true" || js("!!document.querySelector('.st,#view.main')") == "true" }; shot("start") }
+    @Test fun firstRunSaysWhatToDo() { app.startActivity(Intent(app, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); until("starts") { js("!!window.App&&!!App.view") == "true" }; js("App.go('games')"); until("home") { js("!!document.querySelector('#play')") == "true" }; shot("home") }
 
     @Test fun aLauncherCanSayWhatIsPlaying() {
         page("Launcher Quest", two); page("Something Else", two); open(); until("imports") { Inbox.list(app) == "[]" }
@@ -120,14 +121,14 @@ class AppTest {
         serve { path, _ -> val p = java.net.URLDecoder.decode(path, "UTF-8"); asked += p
             "application/json" to when {
                 "list=search" in p -> """{"query":{"search":[{"title":"Book Quest/Bosses"},{"title":"Book Quest"},{"title":"Book Quest 2"}]}}"""
-                "list=allpages" in p -> """{"query":{"allpages":[{"title":"Book Quest"},{"title":"Book Quest 2"},{"title":"Book Quest/Bosses"},{"title":"Book Quest/Arrival"},{"title":"Book Quest/Print version"}]}}"""
+                "generator=allpages" in p -> """{"query":{"pages":[{"title":"Book Quest","length":900},{"title":"Book Quest 2","length":9000},{"title":"Book Quest/Bosses","length":4000},{"title":"Book Quest/Arrival","length":4000},{"title":"Book Quest/Print version","length":10}]}}"""
                 "prop=links" in p -> """{"parse":{"links":[{"title":"Book Quest/Arrival"},{"title":"Book Quest/Bosses"}]}}"""
                 else -> org.json.JSONObject().put("parse", org.json.JSONObject().put("text", "<p>Page about ${p.substringAfterLast("page=")}.</p>")).toString()
             }.toByteArray()
         }.use { srv ->
             open(); main { ReaderActivity.current!!.library = Library("http://127.0.0.1:${srv.localPort}") }
-            js("Native.lib('Book Quest')"); until("search answers") { asked.any { "list=allpages" in it } }; Thread.sleep(1500); js("Native.libGet('Book Quest')")
-            until("the book opens") { js("App.playing") == "Book Quest" }; js("App.act('back')||0"); assertEquals("in reading order", "Arrival", js("(App.act('next'),document.querySelector('#where b').textContent)")); assertFalse(asked.any { "page=Book Quest/Print" in it || "page=Book Quest 2" in it })
+            js("Native.lib('Book Quest')"); until("search answers") { asked.any { "generator=allpages" in it } }; Thread.sleep(1500); js("Native.libGet('Book Quest')")
+            until("the book opens") { js("App.playing") == "Book Quest" }; assertEquals("in reading order", "Arrival", js("(App.act('next'),document.querySelector('#where b').textContent)")); assertFalse(asked.any { "page=Book Quest/Print" in it || "page=Book Quest 2" in it })
         }
     }
 

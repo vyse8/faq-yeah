@@ -20,8 +20,10 @@ class Library(private val host: String = "https://en.wikibooks.org") {
             .map { Book(it, pages(it)) }.filter { it.pages.isNotEmpty() }
     }
     private fun pages(book: String): List<String> {
-        val a = api("action=query&list=allpages&apnamespace=0&apfilterredir=nonredirects&aplimit=200&apprefix=" + Net.enc(book)).getJSONObject("query").getJSONArray("allpages")
-        val all = (0 until a.length()).map { a.getJSONObject(it).getString("title") }.filter { (it == book || it.startsWith("$book/")) && !Regex("/(Print version|Cover|Authors|Contributors|All pages)$", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+        val a = api("action=query&generator=allpages&gapnamespace=0&gapfilterredir=nonredirects&gaplimit=200&prop=info&gapprefix=" + Net.enc(book)).optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
+        val sizes = (0 until a.length()).map { a.getJSONObject(it) }.associate { it.getString("title") to it.optInt("length") }.filterKeys { it == book || it.startsWith("$book/") }
+        if (sizes.values.sum() < 5000) return emptyList()      // many titles are one-line pointers to another site, not guides
+        val all = sizes.keys.filter { (it == book || it.startsWith("$book/")) && !Regex("/(Print version|Cover|Authors|Contributors|All pages)$", RegexOption.IGNORE_CASE).containsMatchIn(it) }
         // The contents page lists chapters in reading order. Pages it does not mention keep their alphabetical place at the end.
         val order = if (book in all) runCatching { val l = api("action=parse&prop=links&redirects=1&page=" + Net.enc(book)).getJSONObject("parse").getJSONArray("links"); (0 until l.length()).map { l.getJSONObject(it).getString("title") } }.getOrDefault(emptyList()) else emptyList()
         return all.sortedWith(compareBy({ if (it == book) -1 else order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it })).take(80)

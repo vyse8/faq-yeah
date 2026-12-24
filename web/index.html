@@ -1,22 +1,21 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>FAQ Yeah reader</title>
-<meta name="claude:search" content="FAQ Yeah is a free game guide reader for dual-screen handhelds, foldables and phones. On a foldable the map stays docked beside or above the text. You import a text, HTML, PDF or image guide and read it one section at a time or one step at a time, with ASCII maps kept intact, pins on maps, search and progress. A small stand-in game sits on the top screen and a dark reader with a blue side rail sits below. Also called a walkthrough reader or strategy guide app.">
+<meta name="claude:search" content="FAQ Yeah is a free game guide reader for dual-screen handhelds, foldables and phones. The home screen shows your games as covers under a pixel-art scene and asks what you are playing. You add text, HTML, PDF, comic archive, spreadsheet or picture guides and read a section or a single step at a time, with maps kept intact, pins, search and progress. Dark rounded cards with a blue accent. Also called a walkthrough reader or strategy guide app.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<div id="game"><canvas id="cv" width="256" height="144"></canvas><b id="area"></b><button id="gl" aria-label="Walk left in the stand-in game"></button><button id="gr" aria-label="Walk right in the stand-in game" style="right:0"></button></div>
-<div id="hinge"><span>Stand-in game. Tap its right side to walk on, and the guide follows.</span><button id="hide">Hide</button></div>
 <main id="deck">
-<nav id="rail" aria-label="Views"></nav>
 <section id="pane">
-<div id="head"><button id="prev" aria-label="Previous section">&#9664;</button><button id="where" aria-label="Jump to a section"><b></b><small></small></button><button id="next" aria-label="Next section">&#9654;</button><button id="mode"></button></div>
-<div id="bar"><i></i></div><div id="body" tabindex="-1"></div>
+<div id="head" hidden><button id="prev" aria-label="Previous section"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="where" aria-label="Contents: choose a section"><b><span></span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></b><small></small></button><button id="next" aria-label="Next section"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button id="aa" aria-label="Text size and reading options"><svg viewBox="0 0 24 24"><path d="M3 19L8.500 5h1L15 19M5 14.500h8M17 19l3-8 3 8M18 16.500h4"/></svg></button></div>
+<div id="bar" hidden><i></i></div><div id="body" tabindex="-1"></div>
 </section>
+<nav id="rail" aria-label="Main"></nav>
 <div id="view" hidden><div id="stage"><div id="sheet"></div></div><div id="tools">
-<button id="pp" aria-label="Previous page">&#9664;</button><button id="pn" class="pg" aria-label="Go to a page"></button><button id="pf" aria-label="Next page">&#9654;</button>
-<button id="zo" class="zoom" aria-label="Zoom out">&minus;</button><button id="zf">Fit</button><button id="zi" class="zoom" aria-label="Zoom in">+</button><button id="zp" aria-pressed="false">Pin</button><button id="zw" aria-pressed="false" hidden>Full</button><button id="zc">Close</button></div></div>
+<button id="pp" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="pn" aria-label="Go to a page"></button><button id="pf" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><span class="gap"></span>
+<button id="zo" class="zoom" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="zf">Fit</button><button id="zi" class="zoom" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button><button id="zp" aria-pressed="false">Pin</button><button id="zw" aria-pressed="false" hidden>Full</button><button id="zc">Close</button></div></div>
+<div id="shade" hidden><div id="menu" role="dialog" aria-label="Reading options"></div></div>
 <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
 </main>
-<script src="vendor/fflate.js"></script><script src="parse.js"></script><script src="sample.js"></script><script src="app.js"></script><script src="demo.js"></script><script src="boot.js"></script>
+<script src="vendor/fflate.js"></script><script src="parse.js"></script><script src="sample.js"></script><script src="scene.js"></script><script src="app.js"></script><script src="boot.js"></script>
 </body></html>

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -49,21 +50,22 @@ class BrowserActivity : Activity() {
         super.onCreate(state)
         game = intent.getStringExtra("game").orEmpty()
         val dp = resources.displayMetrics.density; fun px(n: Int) = (n * dp).toInt()
-        val blue = getColor(R.color.sign)
+        val card = getColor(R.color.card)
+        fun round(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = px(radius).toFloat() }
         fun button(label: CharSequence, desc: Int, act: (View) -> Unit) = TextView(this).apply { text = label; contentDescription = getString(desc); textSize = 17f; setTextColor(-1); gravity = Gravity.CENTER; minWidth = px(48); minHeight = px(48); setPadding(px(12), 0, px(12), 0); isFocusable = true; isClickable = true; setOnClickListener(act); val a = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)); foreground = a.getDrawable(0); a.recycle() }
         address = EditText(this).apply {
-            setSingleLine(); hint = getString(R.string.address_hint); textSize = 15f; setTextColor(-1); setHintTextColor(0xFFB9C9F0.toInt()); background = null; setSelectAllOnFocus(true)
+            setSingleLine(); hint = getString(R.string.address_hint); textSize = 15f; setTextColor(-1); setHintTextColor(0xFFA4ABB8.toInt()); background = round(getColor(R.color.lift), 22); setPadding(px(18), 0, px(18), 0); setSelectAllOnFocus(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI; imeOptions = EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { v, id, e -> if (id == EditorInfo.IME_ACTION_GO || e?.keyCode == KeyEvent.KEYCODE_ENTER) { web.loadUrl(Logic.address(v.text.toString())); web.requestFocus(); (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0); true } else false }
         }
         web = WebView(this)
-        status = TextView(this).apply { textSize = 14f; setTextColor(-1); setBackgroundColor(0xFF12151B.toInt()); setPadding(px(14), px(12), px(14), px(12)); visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        save = button(getString(R.string.save_page), R.string.save_page) { read() }.apply { setTypeface(typeface, android.graphics.Typeface.BOLD) }
-        val top = LinearLayout(this).apply { setBackgroundColor(blue); gravity = Gravity.CENTER_VERTICAL
-            addView(button("\u2039", R.string.back) { if (web.canGoBack()) web.goBack() else finish() }.apply { textSize = 28f }); addView(address, LinearLayout.LayoutParams(0, px(48), 1f)); addView(button("\u22EE", R.string.menu, ::menu).apply { textSize = 22f }) }
-        val bottom = LinearLayout(this).apply { setBackgroundColor(blue)
-            addView(button(getString(R.string.done), R.string.done) { finish() }, LinearLayout.LayoutParams(0, px(52), 1f)); addView(View(context).apply { setBackgroundColor(0x55FFFFFF) }, LinearLayout.LayoutParams(px(1), px(52))); addView(save, LinearLayout.LayoutParams(0, px(52), 2f)) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()); addView(top); addView(web, LinearLayout.LayoutParams(-1, 0, 1f)); addView(status); addView(bottom) }
+        status = TextView(this).apply { textSize = 14f; setTextColor(-1); setBackgroundColor(getColor(R.color.lift)); setPadding(px(20), px(14), px(20), px(14)); visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        save = button(getString(R.string.save_page), R.string.save_page) { read() }.apply { setTypeface(typeface, android.graphics.Typeface.BOLD); background = round(getColor(R.color.lift), 25) }
+        val top = LinearLayout(this).apply { setBackgroundColor(card); gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(6), px(4), px(6))
+            addView(button("\u2039", R.string.back) { if (web.canGoBack()) web.goBack() else finish() }.apply { textSize = 28f }); addView(address, LinearLayout.LayoutParams(0, px(44), 1f)); addView(button("\u22EE", R.string.menu, ::menu).apply { textSize = 22f }) }
+        val bottom = LinearLayout(this).apply { setBackgroundColor(card); gravity = Gravity.CENTER_VERTICAL; setPadding(px(10), px(8), px(10), px(8))
+            addView(button(getString(R.string.done), R.string.done) { finish() }, LinearLayout.LayoutParams(0, px(50), 1f)); addView(save, LinearLayout.LayoutParams(0, px(50), 2f)) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(card); addView(top); addView(web, LinearLayout.LayoutParams(-1, 0, 1f)); addView(status); addView(bottom) }
         setContentView(root)
         root.setOnApplyWindowInsetsListener { v, i -> inset(v, i) }
 
@@ -74,7 +76,7 @@ class BrowserActivity : Activity() {
             override fun onPageFinished(v: WebView, url: String) {
                 if (addWhenLoaded) { addWhenLoaded = false; read(true); return }
                 // Light the button up when the page holds a real guide, so it is clear when there is something worth saving.
-                v.evaluateJavascript("(document.querySelector('pre')||{textContent:''}).textContent.length>1500||[...document.querySelectorAll('article,main,#mw-content-text,.entry-content,#faqwrap,#content')].some(e=>e.innerText.length>2500)") { if (!closed && !saving) save.setBackgroundColor(if (it == "true") getColor(R.color.hot) else 0) }
+                v.evaluateJavascript("(document.querySelector('pre')||{textContent:''}).textContent.length>1500||[...document.querySelectorAll('article,main,#mw-content-text,.entry-content,#faqwrap,#content')].some(e=>e.innerText.length>2500)") { if (!closed && !saving) (save.background as GradientDrawable).setColor(getColor(if (it == "true") R.color.sign else R.color.lift)) }
             }
             override fun doUpdateVisitedHistory(v: WebView, url: String, reload: Boolean) { if (!address.hasFocus()) address.setText(url) }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = if (!r.isForMainFrame && blockAds && Logic.isAd(r.url.host)) WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), null) else null

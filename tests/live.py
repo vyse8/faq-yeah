@@ -3,7 +3,6 @@ import json, time, urllib.parse, urllib.request
 def api(**q):
     time.sleep(1); u = 'https://en.wikibooks.org/w/api.php?' + urllib.parse.urlencode({'format': 'json', 'formatversion': 2, **q})
     return json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'FAQYeah-test/0.2 (https://github.com/vyse8/faq-yeah)'}), timeout=30))
-for game in ['Golden Sun', 'Chrono Trigger', 'Final Fantasy VI', 'Super Mario 64', 'Pokemon', 'Castle of the Winds', 'Zelda']:
-    r = api(action='query', list='search', srnamespace=0, srlimit=20, srsearch=f'intitle:"{game}"')['query']['search']; print(game, '->', sorted({x['title'].split('/')[0] for x in r})[:8])
-for cat in ['Category:Shelf:Video game strategy guides', 'Category:Shelf:Video games', 'Category:Shelf:Video games/all books', 'Category:Shelf:Games', 'Category:Video game strategy guides', 'Category:Book:Wikibooks Stacks/Departments/Recreation']:
-    r = api(action='query', list='categorymembers', cmtitle=cat, cmlimit=500)['query']['categorymembers']; print(cat, len(r), [x['title'].replace('Book:', '').replace('Category:', '') for x in r][:80])
+for game in ['Golden Sun', 'Chrono Trigger', 'Final Fantasy VI', 'Super Mario 64', 'Pokémon Ruby and Sapphire', 'Castle of the Winds', 'The Legend of Zelda: Ocarina of Time', 'Final Fantasy VII', 'Metroid Prime', 'Super Metroid', 'EarthBound', 'RuneScape', 'Morrowind', 'Diablo II', 'Kingdom Hearts']:
+    r = api(action='query', generator='allpages', gapnamespace=0, gapfilterredir='nonredirects', gaplimit=200, prop='info', gapprefix=game).get('query', {}).get('pages', [])
+    r = {x['title']: x['length'] for x in r if x['title'] == game or x['title'].startswith(game + '/')}; print('LIVE', game, len(r), 'pages', sum(r.values()), 'bytes', list(r)[:4])

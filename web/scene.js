@@ -1,10 +1,7 @@
-// The web demo's stand-in game. The Android app never shows it.
-if (App.native) App.setSolo(true); else {
-const $ = q => document.querySelector(q);
-/* stand-in game: original pixel scenes. Walking off an edge changes area. */
-const gm = { a: 0, x: 60, dir: 0, t: 0, face: 1 };
-{
-  const c = $('#cv').getContext('2d'), R = (f, x, y, w, h) => { c.fillStyle = f; c.fillRect(x | 0, y | 0, w, h); };
+// Original pixel-art scenes for the home screen: harbor, woods, cave, lighthouse. Drawn in code, 256 by 144.
+const Scene = (() => {
+  let c;
+  const R = (f, x, y, w, h) => { c.fillStyle = f; c.fillRect(x | 0, y | 0, w, h); };
   const sky = L => L.forEach((f, i) => R(f, 0, i * 16, 256, 17));
   const tree = (x, b, h, f, g) => { R('#3b2438', x - 3, b - h * .4, 6, h * .4); for (let i = 0; i < 5; i++) { const w = 10 + i * 8; R(i % 2 ? f : g, x - w / 2, b - h + i * h * .15, w, h * .16 + 1); } };
   const glow = (x, y, r, k) => { c.globalAlpha = k; c.fillStyle = '#ffd27a'; for (const m of [1, .66, .36]) { c.beginPath(); c.arc(x, y, r * m, 0, 7); c.fill(); } c.globalAlpha = 1; };
@@ -15,16 +12,10 @@ const gm = { a: 0, x: 60, dir: 0, t: 0, face: 1 };
     t => { R('#0d0b1c', 0, 0, 256, 144); for (let i = 0; i < 18; i++) { const h = 14 + i * 29 % 34; R('#1f1b3a', i * 15 - 3, 0, 12, h); R('#2c2750', i * 15, 0, 5, h + 8); } R('#17142e', 0, 74, 256, 40); [30, 96, 170, 226].forEach((x, i) => { R('#37d0c8', x, 98 - i % 2 * 8, 4, 16); R('#9ff5ec', x + 1, 98 - i % 2 * 8, 1, 16); R('#2191a0', x + 5, 104, 3, 10); }); R('#29254a', 0, 112, 256, 32); R('#3f3a6b', 0, 112, 256, 3); R('#1d6f8f', 150, 118, 106, 26); for (let i = 0; i < 9; i++) R('#7fe0e6', 152 + (i * 23 + t * 5) % 98, 120 + i * 5 % 22, 7, 1); },
     t => { sky(['#0a1230', '#0c163a', '#101d47', '#152554', '#1b2e62', '#223870', '#2a437e', '#2a437e', '#2a437e']); for (let i = 0; i < 34; i++) R('#dfe8ff', i * 71 % 256, i * 37 % 78, 1, 1); c.globalAlpha = .28; c.fillStyle = '#ffe7a6'; c.beginPath(); const s = Math.sin(t * .5) * 26; c.moveTo(178, 33); c.lineTo(0, 20 + s); c.lineTo(0, 62 + s); c.fill(); c.globalAlpha = 1; R('#16264f', 0, 94, 256, 50); for (let i = 0; i < 7; i++) R(i % 2 ? '#c8473f' : '#eee6da', 167 - i, 44 + i * 10, 24 + i * 2, 10); R('#26304f', 164, 40, 30, 4); R('#ffe7a6', 170, 28, 18, 12); R('#c8473f', 167, 23, 24, 5); glow(179, 34, 18, .25); R('#33405e', 0, 114, 256, 30); R('#51618a', 0, 112, 256, 3); }
   ];
-  const hero = (x, y, t, w) => { const b = w ? (t * 8 | 0) % 2 : 0; c.save(); c.translate(x | 0, y); c.scale(gm.face, 1); R('#00000055', -7, 0, 14, 2); R('#2a2140', -4, -5, 3, 5 - b); R('#2a2140', 1, -5, 3, 4 + b); R('#e8b53c', -6, -16, 12, 12); R('#c48e22', -6, -16, 4, 12); R('#f3c9a0', -4, -22, 9, 7); R('#e8b53c', -6, -26, 11, 5); R('#e8b53c', -7, -22, 3, 7); R('#1b1530', 2, -20, 1, 2); R('#8a5a2a', 6, -13, 4, 1); R('#ffd27a', 8, -12, 4, 5); c.restore(); glow(x + 10 * gm.face, y - 9, 13, .16); };
-  const still = matchMedia('(prefers-reduced-motion:reduce)').matches; let last = 0;
-  const tick = n => { requestAnimationFrame(tick); if (n - last < 33 || App.solo || document.hidden) return; const dt = Math.min(.1, (n - last) / 1000); last = n; if (!still) gm.t += dt;
-    if (gm.dir) { gm.x += gm.dir * 74 * dt * (still ? 5 : 1); if (gm.x > 250 && gm.a < 3) enter(gm.a + 1, 14); else if (gm.x < 6 && gm.a > 0) enter(gm.a - 1, 240); else if (gm.x > 236 && gm.a === 3 || gm.x < 12 && gm.a === 0) gm.dir = 0; else if (gm.to != null && (gm.dir > 0 ? gm.x > gm.to : gm.x < gm.to)) gm.dir = 0; }
-    scene[gm.a](gm.t); hero(gm.x, 122, n / 1000, gm.dir);
-    if (shown !== gm.a) { shown = gm.a; $('#area').textContent = PLACES[gm.a]; } };
-  let shown = -1;
-  const enter = (a, x) => { gm.a = a; gm.x = x; gm.to = x < 100 ? 60 : 190; App.place(PLACES[a]); };
-  $('#gr').onclick = () => { gm.dir = 1; gm.face = 1; gm.to = null; }; $('#gl').onclick = () => { gm.dir = -1; gm.face = -1; gm.to = null; };
-  requestAnimationFrame(tick);
-}
-App.ready.then(s => { gm.a = Math.max(0, Math.min(3, s)); });
-}
+  const hero = (x, y, t, w) => { const b = w ? (t * 8 | 0) % 2 : 0; c.save(); c.translate(x | 0, y); c.scale(1, 1); R('#00000055', -7, 0, 14, 2); R('#2a2140', -4, -5, 3, 5 - b); R('#2a2140', 1, -5, 3, 4 + b); R('#e8b53c', -6, -16, 12, 12); R('#c48e22', -6, -16, 4, 12); R('#f3c9a0', -4, -22, 9, 7); R('#e8b53c', -6, -26, 11, 5); R('#e8b53c', -7, -22, 3, 7); R('#1b1530', 2, -20, 1, 2); R('#8a5a2a', 6, -13, 4, 1); R('#ffd27a', 8, -12, 4, 5); c.restore(); glow(x + 10 * 1, y - 9, 13, .16); };
+  return {
+    // Harbor at dusk, lighthouse at night, woods by day.
+    now: (h = new Date().getHours()) => h >= 21 || h < 6 ? 3 : h >= 16 ? 0 : 1,
+    paint(cv, i, t) { c = cv.getContext('2d'); scene[i](t); hero(i === 3 ? 96 : 118, 122, t, 0); }
+  };
+})();

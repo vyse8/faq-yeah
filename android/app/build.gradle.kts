@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 android {
@@ -20,7 +22,7 @@ android {
     // The private key arrives as one GitHub secret, "password:base64 of the keystore", and is never written to the repo.
     val secret = System.getenv("SIGNING_KEY").orEmpty().trim()
     if (secret.contains(':')) signingConfigs.create("private") {
-        val file = layout.buildDirectory.file("private.p12").get().asFile; file.parentFile.mkdirs(); file.writeBytes(java.util.Base64.getMimeDecoder().decode(secret.substringAfter(':')))
+        val file = layout.buildDirectory.file("private.p12").get().asFile; file.parentFile.mkdirs(); file.writeBytes(Base64.getMimeDecoder().decode(secret.substringAfter(':')))
         storeFile = file; storePassword = secret.substringBefore(':'); keyAlias = "faqyeah"; keyPassword = secret.substringBefore(':'); storeType = "pkcs12"
     }
     buildTypes {
@@ -38,6 +40,7 @@ android {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.13.0")
+    implementation("androidx.core:core:1.15.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:runner:1.6.2")
