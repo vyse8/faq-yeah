@@ -69,12 +69,21 @@ test('finds chapters however a text guide draws its headings', () => {
   for (const h of H) { const r = P.text(['The Castle', 'Snowy Tower'].map(t => h(t) + '\n\nWalk to the gate and wait for the guard to leave. Then go in and take the\nstairs on the left.').join('\n\n\n')); assert.deepEqual(titles(r).filter(t => t !== 'Start').map(t => t.replace(/^[\d.]+ /, '')), ['The Castle', 'Snowy Tower'], h('The Castle')); }
   const map = P.text('Go in.\n\n+------------------------------+\n|   Shop  |   Inn   |   Gate   |\n|         |         |          |\n+------------------------------+\n\nLeave.'); assert.equal(map.length, 1, 'a map is not a heading'); assert.equal(map[0].blocks[1].kind, 'art');
 });
-test('only things to do become checkboxes', () => {
+test('only checklists the author made get checkboxes', () => {
   const r = P.text(SHOPS), todo = s => s.blocks.filter(b => b.todo).map(b => b.text);
   assert.deepEqual(titles(r), ['Dazil Shops', 'Aveh Desert', 'Version History']); assert.equal(r[0].full, 'DAZIL SHOPS: [SH02]');
   assert.deepEqual(todo(r[0]), [], 'prices are not chores'); assert.equal(r[0].blocks.filter(b => b.li).length, 3);
-  assert.deepEqual(todo(r[1]), ['Walk east until you see the rocks.', 'Talk to the old man twice.', 'Buy the Iron Vest.', 'Chest by the gate', '200G under the bed']);
+  assert.deepEqual(todo(r[1]), ['Chest by the gate', '200G under the bed'], 'numbered steps read the same as everywhere else');
   assert.deepEqual(todo(r[2]), []); assert.equal(todo(P.text('Go north.\n\nTake the key.')[0]).length, 0, 'paragraphs are for reading');
+});
+test('an act or chapter is one page, however its headings are drawn', () => {
+  const body = n => Array.from({ length: n }, (_, i) => `Walk up to the desk and look at the monitor, then ask about the case. Go\nback outside and wait for call number ${i}.`).join('\n\n'), places = ['Junk Yard', 'Old Factory', 'Hospital', 'Kitchen'];
+  for (const word of ['Act', 'Chapter', 'Disc']) for (const [A, Q, gap] of [[a => `${RULE}\n${a.toUpperCase()}\n${RULE}`, p => p.toUpperCase()], [a => a.toUpperCase(), p => `${RULE}\n ${p}\n${RULE}`], [a => a, p => p + '\n' + '-'.repeat(p.length)], [a => a + ':', p => p.toUpperCase(), '\n'], [a => `---=== ${a} ===---`, p => `---=== ${p} ===---`]]) {
+    const L = P.text([`${RULE}\nCONTENTS\n${RULE}\n\n1. Intro\n2. ${word} 1\n3. ${word} 2\n\n${word} 1\n\n${word} 2\n\n${word} 3`, `${RULE}\nINTRODUCTION\n${RULE}\n\n${body(1)}`, ...[1, 2, 3].map(n => A(`${word} ${n}`) + (gap || '\n\n') + body(1) + '\n\n' + places.map(p => Q(p) + '\n\n' + body(4)).join('\n\n')), `${RULE}\nCREDITS\n${RULE}\n\nThanks to everyone who wrote in about this one.`].join('\n\n\n'));
+    assert.deepEqual(P.pages(L).map(p => [p.title.replace(':', ''), p.to - p.from]), [['Contents', 1], ['Introduction', 1], [word + ' 1', 5], [word + ' 2', 5], [word + ' 3', 5], ['Credits', 1]], A(word));
+  }
+  assert.equal(P.pages(P.text(SAMPLE)).length, 4, 'guides without acts keep their own headings'); assert.equal(P.text('In the castle.\n\nAct 2 of the play is on. Act 3 follows.\n\nPart of the wall is loose.').length, 1);
+  assert.equal(P.big('Part of the wall'), null); assert.equal(P.big('Chapter IV: The Tower').no, 4); assert.equal(P.big('Disc 1 of 2'), null);
 });
 test('titles are tidied without losing meaning', () => {
   for (const [a, b] of [['THE TOWER OF BABEL [WT-14]', 'The Tower of Babel'], ['IV. KISLEV', 'IV. Kislev'], ['Items (Disc 2)', 'Items (Disc 2)'], ['Mosswood', 'Mosswood'], ["DAN'S HOUSE:", "Dan's House"], ['HP AND EP', 'HP and EP'], ['Boss: Redrum', 'Boss: Redrum']]) assert.equal(P.tidy(a), b);

@@ -36,14 +36,17 @@ const load = async g => { if (SRC[g.id] == null) SRC[g.id] = await get('src:' + 
 const G = () => S.guides.find(g => g.id === S.cur) || S.guides[0];
 const flows = g => g.type === 'text' || g.type === 'html' || g.type === 'json';       // reflowable, as opposed to fixed pages
 const secs = (g = G()) => parsed[g.id] || (flows(g) && SRC[g.id] != null ? parsed[g.id] = Parse[g.type](SRC[g.id]) : [{ title: g.name, blocks: [] }]);
+// Pages are what you read in one go. An act or chapter is one page, with its sections inside it.
+const paged = new WeakMap(), pages = (g = G()) => { const L = secs(g); let p = paged.get(L); if (!p) paged.set(L, p = Parse.pages(L)); return p; };
+const pageNo = (i, g = G()) => Math.max(0, pages(g).findIndex(p => i >= p.from && i < p.to)), pageOf = (i, g = G()) => pages(g)[pageNo(i, g)];
 const P = (g = G()) => g.p || (g.p = { s: 0, y: 0, done: {}, pins: {} });
 const key = (s, b) => s + '.' + b;
 const isArt = b => b.kind === 'art' || b.kind === 'img';
 const steps = i => secs()[i].blocks.map((b, n) => ({ ...b, n })).filter(b => b.kind === 'step');
 // Only things to do get a checkbox. Everything else is just text to read.
-const ticks = b => b.kind === 'step' && (S.set.tick === 'all' || S.set.tick !== 'off' && !!b.todo);
+const ticks = b => b.kind === 'step' && (S.set.tick === 'all' || S.set.tick === 'lists' && !!b.li || S.set.tick !== 'off' && !!b.todo);
 const tally = (i, g = G()) => { const p = P(g); let d = 0, t = 0; secs(g)[i].blocks.forEach((b, n) => { if (ticks(b)) { t++; if (p.done[key(i, n)]) d++; } }); return [d, t]; };
-const count = g => { if (flows(g) && (parsed[g.id] || SRC[g.id] != null)) { const L = secs(g), s = Math.min(P(g).s, L.length - 1); g.n = L.length; g.at_ = L[s].title; } };
+const count = g => { if (flows(g) && (parsed[g.id] || SRC[g.id] != null)) { const L = secs(g), s = Math.min(P(g).s, L.length - 1); g.n = pages(g).length; g.pn = pageNo(s, g); g.fr = s / L.length; g.at_ = L[s].title; } };
 const seen = i => { const p = P(); p.far = Math.max(p.far || 0, p.s); return i <= p.far; };
 const kindName = { pdf: 'PDF', image: 'Image', cbz: 'Comic archive' };
 
@@ -53,7 +56,7 @@ async function open(id, opt = {}) {
   if (S.cur !== id && G()) count(G()); typing(false);
   S.cur = id; g.at = Date.now(); hl = ''; focus = 0; menu(false);
   if (await load(g) == null) toast('This guide is missing its file. Add it again under Games.');
-  if (opt.s != null) { P().s = opt.s; P().y = 0; }
+  if (opt.s != null) { P().s = opt.s; P().y = null; }
   if (id === 'sample') S.tried = true; view = 'guide'; count(g); draw(); save();
 }
 function toast(msg, undo, label) {
@@ -61,11 +64,11 @@ function toast(msg, undo, label) {
   t.lastElementChild.hidden = !undo; t.lastElementChild.textContent = label || 'Undo'; t.lastElementChild.onclick = () => { t.hidden = true; undo(); };
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, undo ? (label ? 12000 : 7000) : 4000);
 }
-function go(i, y = 0) { const n = secs().length; if (P().s !== i) delete P().end; P().s = Math.max(0, Math.min(n - 1, i)); P().y = y; P().when = Date.now(); G().at = Date.now(); G().at_ = secs()[P().s].title; focus = 0; view = 'guide'; draw(); save(); }
+function go(i, y = null) { const n = secs().length; if (P().s !== i) delete P().end; P().s = Math.max(0, Math.min(n - 1, i)); P().y = y; P().when = Date.now(); G().at = Date.now(); G().at_ = secs()[P().s].title; focus = 0; view = 'guide'; count(G()); draw(); const f = [...$$('#body .st,#body .art,#body .pager .btn:last-child')].findIndex(e => e.dataset.at && +e.dataset.at.split('.')[0] >= P().s); focus = Math.max(0, f); save(); }
 // Tapping text marks your place, so you can find the line again after looking up at the game.
-function touch(n) { const p = P(); if (ticks(secs()[p.s].blocks[n])) { toggle(n); return; } p.here = p.here === key(p.s, n) ? '' : key(p.s, n); save(); }
+function touch(at) { const p = P(), [s, n] = at.split('.').map(Number); if (ticks(secs()[s].blocks[n])) { toggle(n, s); return; } p.here = p.here === at ? '' : at; save(); }
 const finished = () => { P().end = 1; save(); };
-function toggle(n) { const p = P(), k = key(p.s, n), was = p.done[k]; if (was) delete p.done[k]; else p.done[k] = 1; count(G()); save(); return !was; }
+function toggle(n, s = P().s) { const p = P(), k = key(s, n), was = p.done[k]; if (was) delete p.done[k]; else p.done[k] = 1; count(G()); save(); return !was; }
 const keep = () => { if (view === 'guide' && G() && flows(G())) P().y = $('#body').scrollTop; };
 
 /* ---------- drawing ---------- */
@@ -90,18 +93,31 @@ function draw() {
   if (V && (V.main || !INSIDE.includes(view)) && (view !== 'guide' || V.g !== g)) hideV();
   const head = view === 'guide' && flow;
   $('#head').hidden = $('#bar').hidden = !head;
-  $('#where span').textContent = all[i].title;
-  $('#where small').textContent = `Section ${i + 1} of ${all.length}`;
+  headline();
   if (head) { $('#prev').disabled = i === 0; $('#next').disabled = i === all.length - 1; const st = steps(i), dn = st.filter(b => p.done[key(i, b.n)]).length; $('#bar i').style.width = (S.set.step ? st.length ? dn / st.length * 100 : 0 : (i + 1) / all.length * 100) + '%'; }
   $('#where2').hidden = !N || !head || S.set.step; tell(head); pill();
   const B = $('#body'); B.innerHTML = VIEWS[view](); fit(); paint();
-  B.scrollTop = head ? p.y : 0;
+  if (head && p.y == null) { p.y = 0; B.scrollTop = 0; const a = B.querySelector(`[data-sec="${i}"]`); if (a && i > pageOf(i).from) a.scrollIntoView(); p.y = B.scrollTop; } else B.scrollTop = head ? p.y : 0;
+  settled = B.scrollTop;
   if (view === 'guide' && !flow && !(V && V.main)) openPages(g, true);
   dock();
   if (view === 'jump') { const c = B.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); }
 }
+/* The top line names the page you're on, and under it the part of the page. */
+let settled = 0;
+function headline() {
+  const i = Math.min(P().s, secs().length - 1); if (!flows(G())) { $('#where span').textContent = secs()[i].title; return; }
+  const pg = pageOf(i), many = pg.to - pg.from > 1, t = secs()[i].title;
+  $('#where span').textContent = many ? pg.title : t; $('#where small').textContent = many && t !== pg.title ? t : `${pageNo(i) + 1} of ${pages().length}`;
+}
+/* While reading down a long page, keep track of which part of it is on screen. */
+function follow_() {
+  const B = $('#body'), y = B.scrollTop; if (Math.abs(y - settled) < 40) return; settled = -99; const L = [...$$('#body [data-sec]')]; if (!L.length) return;
+  const top = B.getBoundingClientRect().top + Math.min(120, B.clientHeight * .25), low = y + B.clientHeight >= B.scrollHeight - 4; let s = L[0]; for (const e of L) if (e.getBoundingClientRect().top <= top) s = e; if (low) s = L[L.length - 1];
+  const i = +s.dataset.sec, p = P(); if (i === p.s) return; p.s = i; seen(i); count(G()); headline(); $('#prev').disabled = i === 0; $('#next').disabled = i === secs().length - 1; $('#bar i').style.width = (i + 1) / secs().length * 100 + '%'; dock();
+}
 function paint() { const c = $('#hero'); if (c) Scene.paint(c, Scene.now(), 2); }
-const redraw = () => { const y = $('#body').scrollTop; draw(); $('#body').scrollTop = y; };
+const redraw = () => { const y = $('#body').scrollTop; draw(); $('#body').scrollTop = settled = y; };
 const mark = t => { if (!hl) return esc(t); const k = t.toLowerCase().indexOf(hl.toLowerCase()); return k < 0 ? esc(t) : esc(t.slice(0, k)) + '<mark>' + esc(t.slice(k, k + hl.length)) + '</mark>' + esc(t.slice(k + hl.length)); };
 const miss = b => b.warn ? "<span class='warn'>Easy to miss for good</span>" : '';
 const topbar = (t, to = 'games') => `<div class="top"><button class="icon" data-v="${to}" aria-label="Back">${svg('back')}</button><h1>${esc(t)}</h1></div>`;
@@ -118,19 +134,22 @@ function guide() {
     const b = st[a], nx = st[a + 1], art = sec.blocks.findIndex(isArt);
     return `<div id="step"><small>${a + 1} of ${st.length} in this section</small><div class="say">${miss(b)}${esc(b.text)}</div><div class="next">${nx ? 'Then: ' + esc(nx.text) : 'Last step in this section'}</div><div class="go"><button class="btn plain" data-back ${a ? '' : 'hidden'}>Back</button>${art < 0 ? '' : `<button class="btn plain" data-art="${i}.${art}">Map</button>`}<button class="btn" data-did="${b.n}">${ticks(b) ? 'Done' : 'Next'}</button></div></div>`;
   }
-  const h = S.set.raw
+  const pg = pageOf(i), many = pg.to - pg.from > 1, no = pageNo(i), end = no >= pages().length - 1, nextUp = pages()[no + 1], one = i => { const sec = secs()[i]; return S.set.raw
     ? sec.blocks.map((b, n) => b.kind === 'img' ? artHtml(b, i, n) : `<pre class="raw">${esc(b.raw || b.text)}</pre>`).join('')
-    : sec.blocks.map((b, n) => isArt(b) ? artHtml(b, i, n) : ticks(b) ? `<button class="st ${done[key(i, n)] ? 'done' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" aria-pressed="${!!done[key(i, n)]}"><i></i><span>${miss(b)}${mark(b.text)}</span></button>`
-      : `<button class="st txt ${P().here === key(i, n) ? 'here' : ''} ${b.li ? 'li' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" aria-pressed="${P().here === key(i, n)}">${b.li ? `<b>${/^\d/.test(b.li) ? esc(b.li) : '\u2022'}</b>` : ''}<span>${miss(b)}${mark(b.text)}</span></button>`).join('');
-  const tips = S.tips ? '' : `<div class="tips"><b>Quick tips</b><ul>${N ? "<li>Lost? Tap <b>Where am I?</b> and the guide finds your place from what's on your game's screen.</li>" : ''}<li>Tap a line to mark your place. Lists of things to do get checkboxes.</li><li>Tap the title at the top to jump to any section.</li><li>Tap the letters at the top right for text size, colors, or one step at a time.</li></ul><button class="btn sm" id="gotit">Got it</button></div>`;
-  return col(tips + h + `<div class="pager">${i ? '<button class="btn plain" data-prev aria-label="Previous section">Back</button>' : ''}${last ? '<button class="btn soft" data-end>Finish guide</button>' : `<button class="btn" data-next>Next: ${S.set.veil && !seen(i + 1) ? 'section ' + (i + 2) : esc(secs()[i + 1].title)}</button>`}</div>`, 'read');
+    : sec.blocks.map((b, n) => isArt(b) ? artHtml(b, i, n) : ticks(b) ? `<button class="st ${done[key(i, n)] ? 'done' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" data-at="${i}.${n}" aria-pressed="${!!done[key(i, n)]}"><i></i><span>${miss(b)}${mark(b.text)}</span></button>`
+      : `<button class="st txt ${P().here === key(i, n) ? 'here' : ''} ${b.li ? 'li' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" data-at="${i}.${n}" aria-pressed="${P().here === key(i, n)}">${b.li ? `<b>${/^\d/.test(b.li) ? esc(b.li) : '\u2022'}</b>` : ''}<span>${miss(b)}${mark(b.text)}</span></button>`).join(''); };
+  const h = many ? secs().slice(pg.from, pg.to).map((s, k) => `<section data-sec="${pg.from + k}">${k || s.title !== pg.title ? `<h2>${esc(s.title)}</h2>` : ''}${one(pg.from + k)}</section>`).join('') : one(i);
+  const tips = S.tips ? '' : `<div class="tips"><b>Quick tips</b><ul>${N ? "<li>Lost? Tap <b>Where am I?</b> and the guide finds your place from what's on your game's screen.</li>" : ''}<li>Tap a line to mark your place. Tap it again to clear it.</li><li>Tap the title at the top for the contents.</li><li>Tap the letters at the top right for text size, colors, or one step at a time.</li></ul><button class="btn sm" id="gotit">Got it</button></div>`;
+  return col(tips + h + `<div class="pager">${no ? '<button class="btn plain" data-prev aria-label="Previous page">Back</button>' : ''}${end ? '<button class="btn soft" data-end>Finish guide</button>' : `<button class="btn" data-page_>Next: ${S.set.veil && !seen(nextUp.from) ? esc(nextUp.big || 'section ' + (no + 2)) : esc(nextUp.title)}</button>`}</div>`, 'read');
 }
 function jump() {
   const g = G();
   if (!flows(g)) { const n = BOOK && BOOK.id === g.id ? BOOK.n : 0, out = (BOOK && BOOK.id === g.id && BOOK.outline) || [];
     return col(`<h1>Pages</h1><div class="ask"><input type="number" id="pageno" inputmode="numeric" min="1" max="${n}" aria-label="Page number, 1 to ${n}" value="${P().page || 1}"><button class="btn" id="pagego">Go to page</button></div>${n ? `<p class="note">This guide has ${n} pages.</p>` : ''}${out.length ? '<div class="list">' + out.map(o => `<button class="row" data-page="${o[1]}"><span><b style="padding-left:${o[2] * 16}px">${esc(o[0])}</b></span><em>${o[1]}</em></button>`).join('') + '</div>' : ''}`); }
-  return col(`<h1>Contents</h1><p class="note">${esc(g.game)}, ${esc(g.name)}</p><div class="list">` + secs().map((s, i) => { const [d, t] = tally(i), v = S.set.veil && !seen(i), w = s.blocks.filter((b, n) => b.warn && !P().done[key(i, n)]).length;
-    return `<button class="row ${i === P().s ? 'cur' : ''}" data-s="${i}"><span><b>${v ? 'Section ' + (i + 1) : esc(s.title)}</b><small>${v ? 'Name hidden to avoid spoilers' : t ? d === t ? 'All checked off' : `${d} of ${t} checked off` : i === P().s ? 'You are here' : i < (P().far || 0) ? 'Read' : ''}</small></span>${w ? `<em class="hot">${w} easy to miss</em>` : ''}</button>`; }).join('') + `</div>${S.set.veil && secs().length > 1 ? '<button class="btn plain sm" data-set="veil" data-val="false">Show all section names</button>' : ''}`);
+  return col(`<h1>Contents</h1><p class="note">${esc(g.game)}, ${esc(g.name)}</p><div class="list">` + pages().map((pg, no) => { let d = 0, t = 0, w = 0; for (let k = pg.from; k < pg.to; k++) { const [a, b] = tally(k); d += a; t += b; w += secs()[k].blocks.filter((b, n) => b.warn && !P().done[key(k, n)]).length; }
+    const i = pg.from, on = P().s >= i && P().s < pg.to, v = S.set.veil && !seen(i), many = pg.to - i > 1;
+    const inside = many && (on || pages().length === 1) ? secs().slice(i, pg.to).map((s, k) => k && !(S.set.veil && !seen(i + k)) ? `<button class="row in ${i + k === P().s ? 'cur' : ''}" data-s="${i + k}"><span><b>${esc(s.title)}</b></span></button>` : '').join('') : '';
+    return `<button class="row ${on && (P().s === i || !inside) ? 'cur' : ''}" data-s="${i}"><span><b>${v ? esc(pg.big || 'Section ' + (no + 1)) : esc(pg.title)}</b><small>${v ? pg.big && pg.big === pg.title ? '' : 'Name hidden to avoid spoilers' : t ? d === t ? 'All checked off' : `${d} of ${t} checked off` : on ? 'You are here' : i < (P().far || 0) ? 'Read' : ''}</small></span>${w ? `<em class="hot">${w} easy to miss</em>` : ''}</button>${inside}`; }).join('') + `</div>${S.set.veil && secs().length > 1 ? '<button class="btn plain sm" data-set="veil" data-val="false">Show all section names</button>' : ''}`);
 }
 function maps() {
   const g = G(); let h = '', hid = 0;
@@ -140,13 +159,15 @@ function maps() {
 }
 function find() { const ai = info.ai && flows(G()); return col(`<h1>Search</h1><div class="ask"><input type="search" id="q" placeholder="${ai ? 'Search, or ask a question' : 'Item, boss or place'}" aria-label="Search this guide" value="${esc(q)}">${ai ? '<button class="btn" id="ask">Ask</button>' : ''}</div><div id="answer">${answerHtml()}</div><div id="hits">${hits()}</div>`); }
 let pdfHits = 0;
-const hitRow = (i, n, t) => `<button class="row" data-hit="${i}.${n}"><span><b>${S.set.veil && !seen(i) ? 'Section ' + (i + 1) : esc(secs()[i].title)}</b><small>${esc(t)}</small></span></button>`;
+// What to call a section, without giving away one you haven't reached.
+const label = i => { const pg = pageOf(i); return S.set.veil && !seen(i) ? esc(pg.big || 'Section ' + (pageNo(i) + 1)) : esc(secs()[i].title); }, whereIs = i => { const pg = pageOf(i); return pg.to - pg.from > 1 && pg.title !== secs()[i].title && !(S.set.veil && !seen(i)) ? 'In ' + esc(pg.title) : 'Section ' + (pageNo(i) + 1); };
+const hitRow = (i, n, t) => `<button class="row" data-hit="${i}.${n}"><span><b>${label(i)}</b><small>${esc(t)}</small></span></button>`;
 function hits() {
   const k = q.trim().toLowerCase(), g = G(); if (k.length < 2) return '';
   if (g.type === 'pdf') { searchPdf(k); return '<p class="note">Searching pages</p>'; }
   if (!flows(g)) return '<p class="note">Pictures have no text to search.</p>';
   const r = []; let more = 0;
-  secs().forEach((s, i) => { if ((s.full || s.title).toLowerCase().includes(k) && (!S.set.veil || seen(i)) && r.length < 12) r.push(`<button class="row" data-s="${i}"><span><b>${esc(s.title)}</b><small>Section ${i + 1}</small></span></button>`); });
+  secs().forEach((s, i) => { if ((s.full || s.title).toLowerCase().includes(k) && (!S.set.veil || seen(i)) && r.length < 12) r.push(`<button class="row" data-s="${i}"><span><b>${esc(s.title)}</b><small>${whereIs(i)}</small></span></button>`); });
   if (/\s/.test(k) && !secs().some(s => s.blocks.some(b => (b.text || '').replace(/\s+/g, ' ').toLowerCase().includes(k)))) {   // no exact phrase: show the closest steps
     const L = Parse.rank(k, secs(), 12, S.set.veil ? P().far + 1 : undefined); if (L.length) return '<p class="note">Closest steps</p><div class="list" style="margin-top:10px">' + L.map(x => hitRow(x.s, x.n, secs()[x.s].blocks[x.n].text.replace(/\s+/g, ' ').slice(0, 130))).join('') + '</div>';
   }
@@ -162,8 +183,8 @@ async function searchPdf(k) {
     if (run === pdfHits && $('#hits') && (i % 10 === 0 || i === b.n)) $('#hits').innerHTML = r + (i < b.n ? `<p class="note">Searched ${i} of ${b.n} pages</p>` : r ? '' : `<p class="note">${any ? 'No matches in this PDF.' : 'This PDF is a scan, so it has no text to search.'}</p>`);
   }
 }
-const prog = g => flows(g) && g.n > 1 && g.p ? g.p.end ? 100 : Math.round((g.p.s || 0) / g.n * 100) : 0;
-const state = g => kindName[g.type] ? kindName[g.type] + (g.p && g.p.page > 1 ? `, page ${g.p.page}` : '') : g.p && g.p.end ? 'Finished' : !g.at || !g.p ? 'Not started' : `Section ${(g.p.s || 0) + 1}${g.n ? ' of ' + g.n : ''}`;
+const prog = g => flows(g) && g.n > 1 && g.p ? g.p.end ? 100 : Math.round((g.fr ?? (g.p.s || 0) / g.n) * 100) : 0;
+const state = g => kindName[g.type] ? kindName[g.type] + (g.p && g.p.page > 1 ? `, page ${g.p.page}` : '') : g.p && g.p.end ? 'Finished' : !g.at || !g.p ? 'Not started' : `Section ${(g.pn ?? (g.p.s || 0)) + 1}${g.n ? ' of ' + g.n : ''}`;
 const byGame = () => { const m = new Map(); [...real()].sort((a, b) => (b.at || 0) - (a.at || 0)).forEach(g => m.set(g.game, [...(m.get(g.game) || []), g])); return m; };
 /* Home: what you're playing now, what to pick up again, and everything you have. */
 function games() {
@@ -218,7 +239,7 @@ const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-set="$
 const reading = () => `<div class="opt"><span>Show</span>${seg('step', [[false, 'Whole section'], [true, 'One step']])}</div>
   <div class="opt"><span>Text size</span><div class="seg"><button data-fs="-2" aria-label="Smaller text" style="font-size:14px">A</button><button data-fs="2" aria-label="Larger text" style="font-size:21px">A</button></div></div>
   <div class="opt"><span>Colors</span>${seg('look', [['night', 'Night'], ['black', 'Black'], ['paper', 'Paper'], ['sea', 'Sea'], ['dune', 'Dune'], ['plum', 'Plum'], ['green', 'Terminal']])}</div>
-  <div class="opt"><span>Lettering</span>${seg('font', [['sign', 'Clean'], ['serif', 'Book'], ['mono', 'Typed']])}</div><div class="opt"><span>Checkboxes</span>${seg('tick', [['auto', 'To-do lists'], ['all', 'Every line'], ['off', 'Off']])}</div>${sw('raw', 'Original line breaks', 'If a guide looks jumbled')}`;
+  <div class="opt"><span>Lettering</span>${seg('font', [['sign', 'Clean'], ['serif', 'Book'], ['mono', 'Typed']])}</div><div class="opt"><span>Checkboxes</span>${seg('tick', [['auto', 'Checklists'], ['lists', 'Every list'], ['all', 'Every line'], ['off', 'Off']])}</div>${sw('raw', 'Original line breaks', 'If a guide looks jumbled')}`;
 function menu(on) { $('#shade').hidden = !on; if (on) $('#menu').innerHTML = `<div class="head2"><h2>Reading</h2><button class="btn plain sm" id="menudone">Done</button></div>${reading()}`; }
 const conn = (id, ok, name, sub, inner) => `<details id="${id}"><summary><div class="row"><span><b>${name}</b><small><i class="dot ${ok ? 'on' : ''}"></i>${esc(sub)}</small></span>${svg('down')}</div></summary><div>${inner}</div></details>`;
 function look() {
@@ -334,7 +355,7 @@ function zoom(f, cx, cy) { const r = stage(); cx = cx ?? r.width / 2; cy = cy ??
 function pins() { const L = P(V.g).pins[V.k] || []; $$('.pin').forEach(e => e.remove()); L.forEach((p, n) => { const b = document.createElement('button'); b.className = 'pin'; b.style.left = p[0] * 100 + '%'; b.style.top = p[1] * 100 + '%'; b.setAttribute('aria-label', 'Remove pin ' + (n + 1)); b.onclick = () => { L.splice(n, 1); pins(); save(); toast('Pin removed', () => { L.splice(n, 0, p); if (V) pins(); save(); }); }; $('#sheet').append(b); }); place(); }
 async function openArt(s, n, auto) {
   const g = G(), b = secs()[s].blocks[n]; let e;
-  if (b.kind === 'img') { e = new Image(); e.alt = b.text; e.src = b.src; try { await e.decode(); } catch { return; } if (G() !== g || auto && P().s !== s) return; }
+  if (b.kind === 'img') { e = new Image(); e.alt = b.text; e.src = b.src; try { await e.decode(); } catch { return; } if (G() !== g || auto && pageOf(P().s) !== pageOf(s)) return; }
   else { e = document.createElement('pre'); e.textContent = b.text; e.style.fontSize = '20px'; e.style.padding = '12px'; }
   showView(g, key(s, n), e, { auto });
 }
@@ -416,9 +437,10 @@ function dock() {                       // keep the current section's map in the
   if (!duo()) { if (V && V.auto) hideV(); shape(); return; }
   const g = G(); if (view !== 'guide' && !(V && !V.auto)) { if (V && V.auto && !INSIDE.includes(view)) hideV(); shape(); return; }
   if (!S.set.dock || V && !V.auto && (V.g !== g || V.pages) || !flows(g)) { shape(); return; }
-  const s = P().s, n = (secs()[s] || { blocks: [] }).blocks.findIndex(isArt);
-  if (V && V.g === g && +V.k.split('.')[0] === s) { shape(); return; }
-  if (n < 0) { if (V) hideV(); shape(); } else openArt(s, n, true);
+  // The nearest map on this page: in this part, else the last one passed, else the next one. So the text doesn't jump about while you scroll.
+  const pg = pageOf(P().s), has = k => secs()[k].blocks.findIndex(isArt); let s = -1; for (let k = P().s; k >= pg.from && s < 0; k--) if (has(k) >= 0) s = k; for (let k = P().s + 1; k < pg.to && s < 0; k++) if (has(k) >= 0) s = k;
+  const at = V && V.g === g ? +V.k.split('.')[0] : -1; if (at >= pg.from && at < pg.to && (!V.auto || at === s)) { shape(); return; }
+  if (s < 0) { if (V) hideV(); shape(); } else openArt(s, has(s), true);
 }
 
 /* ---------- adding, removing, backup ---------- */
@@ -445,7 +467,7 @@ async function add(files, game) {
       ok = await store(g, src) && ok; last = g;
     } catch { bad++; }
   }
-  if (last) { want = ''; await open(last.id); await write(); const n = flows(last) ? secs().length : 0; toast(!ok ? 'Added for now, but this device is out of space to keep it.' : files.length - bad > 1 ? `Added ${files.length - bad} guides.` : n ? `Added. Found ${n} section${n === 1 ? '' : 's'}.` : 'Added.'); }
+  if (last) { want = ''; await open(last.id); await write(); const n = flows(last) ? pages().length : 0; toast(!ok ? 'Added for now, but this device is out of space to keep it.' : files.length - bad > 1 ? `Added ${files.length - bad} guides.` : n ? `Added. Found ${n} section${n === 1 ? '' : 's'}.` : 'Added.'); }
   if (bad) toast(`${bad} file${bad === 1 ? ' is' : 's are'} not a guide format this reads.`);
 }
 const trash = {};
@@ -512,7 +534,7 @@ async function inbox() {                // pages saved in the browser and files 
       if (it.kind === 'page') {
         const d = await r.json(), into = d.into && S.guides.find(g => g.url === d.into && g.type === d.type);
         if (into) { const at = (await load(into), secs(into).length); await store(into, SRC[into.id] + (d.type === 'html' ? '\n' : '\n\n') + d.body); delete parsed[into.id]; count(into); await open(into.id, { s: Math.min(at, secs(into).length - 1) }); toast('Added to ' + into.name + '.'); }
-        else { const g = { id: newId(), game: d.game || d.title, name: d.name || d.title, type: d.type, url: d.url }; const ok = await store(g, d.body); want = ''; await open(g.id); toast(ok ? `Saved. Found ${secs().length} section${secs().length === 1 ? '' : 's'}.` : 'This device is out of space to keep it.'); }
+        else { const g = { id: newId(), game: d.game || d.title, name: d.name || d.title, type: d.type, url: d.url }; const ok = await store(g, d.body); want = ''; await open(g.id); toast(ok ? `Saved. Found ${pages().length} section${pages().length === 1 ? '' : 's'}.` : 'This device is out of space to keep it.'); }
       } else { const b = await r.blob(); await add([new File([b], it.name, { type: it.mime })], it.game); }
       await write();
     } catch { toast('One saved item could not be added.'); }
@@ -551,13 +573,13 @@ function seen_(d) {
   if (!r.sure && tries < 2 && N.again) { kept = r; N.again(tries + 1); return; }          // look closer before giving up
   d = { ...d, lines: r.lines }; kept = null; lookBusy(false); last = { lines: d.lines, was: L[P().s].title, spots: r.sure ? [] : r.spots.map(o => L[o.s].title), moved: r.sure && L[r.spots[0].s].title };
   if (r.sure) return jumpTo(r.spots[0]);
-  if (r.spots.length) return sheet('Which one looks right?', `<div class="list">${r.spots.map(o => `<button class="row" data-spot="${o.s}.${o.n}"><span><b>${S.set.veil && !seen(o.s) ? 'Section ' + (o.s + 1) : esc(L[o.s].title)}</b><small>Section ${o.s + 1}, mentions ${esc(quoted(o.words))}</small></span>${svg('go')}</button>`).join('')}</div>`);
+  if (r.spots.length) return sheet('Which one looks right?', `<div class="list">${r.spots.map(o => `<button class="row" data-spot="${o.s}.${o.n}"><span><b>${label(o.s)}</b><small>${whereIs(o.s)}, mentions ${esc(quoted(o.words))}</small></span>${svg('go')}</button>`).join('')}</div>`);
   const said = r.read.sort((a, b) => b.length - a.length)[0];
   toast(said ? `I read \u201c${said.slice(0, 40)}\u201d, but this guide doesn't mention it. Try when a place or boss name is showing.` : "I couldn't see any words. Try when a place name, a boss or some dialogue is showing.");
 }
 function jumpTo(o, auto) {
   const p = P(), was = p.s, y = p.y, here = p.here, L = secs(); menu(false); hl = ''; S.set.raw = false; go(o.s); P().here = key(o.s, o.n); redraw();
-  const t = $(`#body [data-n="${o.n}"],#body [data-art="${o.s}.${o.n}"]`); if (t) t.scrollIntoView({ block: 'center' }); save();
+  const t = $(`#body [data-at="${o.s}.${o.n}"],#body [data-art="${o.s}.${o.n}"]`) || $(`#body [data-sec="${o.s}"]`); if (t) t.scrollIntoView({ block: t.matches('section') ? 'start' : 'center' }); settled = $('#body').scrollTop; save();
   const saw = o.words && !Parse.words(o.words.slice(0, 2).join(' ')).every(w => Parse.words(L[o.s].title).includes(w)) ? 'Saw ' + quoted(o.words) + '. ' : ''; toast(`${saw}You're in ${L[o.s].title}.`, () => { fol.no(o.s); go(was, y); P().here = here; redraw(); });
   if (!auto && canFollow() && !S.set.eyesAuto && (S.hits = (S.hits || 0) + 1) === 3) setTimeout(() => toast('Want the guide to follow along by itself?', () => { setting({ set: 'eyesAuto', val: 'true' }); }, 'Turn on'), 8000);
 }
@@ -578,7 +600,7 @@ function setting(d) {
 { let x = 0, y = 0; const b = $('#body'); b.addEventListener('touchstart', e => { x = e.touches.length === 1 ? e.touches[0].clientX : 0; y = e.touches[0].clientY; }, { passive: true }); b.addEventListener('touchend', e => { if (!x || view !== 'guide' || !flows(G()) || e.target.closest('.raw')) return; const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; if (Math.abs(dx) > 90 && Math.abs(dx) > 2.5 * Math.abs(dy)) act(dx < 0 ? 'next' : 'prev'); }, { passive: true }); }
 for (const k of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(k, () => touched = Date.now(), { passive: true, capture: true });
 let top_ = 0; $('#body').addEventListener('scroll', () => { const y = $('#body').scrollTop; if (Math.abs(y - top_) > 24) { $('#where2').classList.toggle('mini', y > top_ && y > 60); top_ = y; } }, { passive: true });     // out of the way while reading on
-let sc; $('#body').addEventListener('scroll', () => { if (view === 'guide' && flows(G())) { P().y = $('#body').scrollTop; clearTimeout(sc); sc = setTimeout(save, 400); } }, { passive: true });
+let sc; $('#body').addEventListener('scroll', () => { if (view === 'guide' && flows(G())) { P().y = $('#body').scrollTop; follow_(); clearTimeout(sc); sc = setTimeout(save, 400); } }, { passive: true });
 const push = () => { if (N) N.set(JSON.stringify(S.set)); };
 $('#body').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -590,8 +612,9 @@ $('#body').addEventListener('click', async e => {
   else if (d.addto) goAdd(d.addto);
   else if (d.game) { gameOpen = d.game; artQ = ''; edit = ''; view = 'game'; draw(); }
   else if (b.id === 'gotit') { S.tips = true; redraw(); save(); }
-  else if ('prev' in d) { hl = ''; go(P().s - 1); }
-  else if (d.n) { touch(+d.n); redraw(); const t = $(`[data-n="${d.n}"]`); if (t) t.focus({ preventScroll: true }); }
+  else if ('prev' in d) { hl = ''; go(pages()[pageNo(P().s) - 1].from); }
+  else if ('page_' in d) { hl = ''; go(pages()[pageNo(P().s) + 1].from); }
+  else if (d.at) { touch(d.at); redraw(); const t = $(`[data-at="${d.at}"]`); if (t) t.focus({ preventScroll: true }); }
   else if (d.did) { toggle(+d.did); draw(); const n = $('#step [data-did],#step [data-next]'); if (n) n.focus(); }
   else if ('back' in d) { const st = steps(P().s).filter(x => P().done[key(P().s, x.n)]); if (st.length) toggle(st[st.length - 1].n); draw(); }
   else if ('next' in d) { hl = ''; go(P().s + 1); }
@@ -599,7 +622,7 @@ $('#body').addEventListener('click', async e => {
   else if (d.s) go(+d.s);
   else if (d.page) { P().page = +d.page; view = 'guide'; typing(false); draw(); }
   else if (b.id === 'pagego') { const n = +$('#pageno').value; if (n >= 1) { P().page = Math.floor(n); view = 'guide'; typing(false); draw(); } }
-  else if (d.hit) { const [s, n] = d.hit.split('.').map(Number); hl = q.trim(); S.set.step = false; S.set.raw = false; typing(false); go(s); const t = $(`#body [data-n="${n}"],#body [data-art="${s}.${n}"]`); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } }
+  else if (d.hit) { const [s, n] = d.hit.split('.').map(Number); hl = q.trim(); S.set.step = false; S.set.raw = false; typing(false); go(s); const t = $(`#body [data-at="${s}.${n}"],#body [data-art="${s}.${n}"]`); if (t) { t.scrollIntoView({ block: 'center' }); settled = $('#body').scrollTop; t.focus({ preventScroll: true }); } }
   else if (d.open) open(d.open);
   else if (d.beside) openPages(S.guides.find(x => x.id === d.beside), false);
   else if (d.edit) { edit = d.edit; redraw(); }
@@ -653,8 +676,8 @@ function act(a) {
   if (a === 'mode') setting({ set: 'step', val: String(!S.set.step) });
   else if (a === 'prev') { if (P().s) go(P().s - 1); } else if (a === 'next') { if (P().s < secs().length - 1) go(P().s + 1); }
   else if (S.set.step) { const b = a === 'ok' || a === 'down' ? $('#step [data-did],#step [data-next]') : a === 'up' ? $('#step [data-back]') : null; if (b && !b.hidden) b.click(); }
-  else { const L = [...$$('#body .st,#body .art,#body .pager .btn:last-child')]; if (!L.length) return true; if (a === 'ok') { const t = L[focus]; if (t) { const step = t.dataset.n; t.click(); if (step) focus = Math.min(L.length - 1, focus + 1); } } else focus = Math.max(0, Math.min(L.length - 1, focus + (a === 'up' ? -1 : 1)));
-    const M = $$('#body .st,#body .art,#body .pager .btn:last-child'); M.forEach(x => x.classList.remove('on')); if (view === 'guide' && M[focus]) { M[focus].classList.add('on'); M[focus].scrollIntoView({ block: 'center' }); } }
+  else { const L = [...$$('#body .st,#body .art,#body .pager .btn:last-child')]; if (!L.length) return true; if (a === 'ok') { const t = L[focus]; if (t) { const step = t.dataset.at; t.click(); if (step) focus = Math.min(L.length - 1, focus + 1); } } else focus = Math.max(0, Math.min(L.length - 1, focus + (a === 'up' ? -1 : 1)));
+    const M = $$('#body .st,#body .art,#body .pager .btn:last-child'); M.forEach(x => x.classList.remove('on')); if (view === 'guide' && M[focus]) { M[focus].classList.add('on'); M[focus].scrollIntoView({ block: 'center' }); const at = M[focus].dataset.at || M[focus].dataset.art; if (at && P().s !== +at.split('.')[0]) { P().s = +at.split('.')[0]; seen(P().s); count(G()); headline(); } settled = $('#body').scrollTop; } }
   return true;
 }
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; const a = { ArrowLeft: 'prev', ArrowRight: 'next', ArrowUp: 'up', ArrowDown: 'down', Escape: 'back' }[e.key]; if (a) { e.preventDefault(); act(a); } });

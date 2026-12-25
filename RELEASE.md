@@ -1,17 +1,16 @@
-**The guide can follow you now, and it finds far more guides' chapters.**
+**Acts and chapters now read as one page.** Thanks to Kellan for the feedback.
 
-### New
-- **Follow along (new, still being tested).** Turn it on in Settings under "Where am I?". While a guide is open, FAQ Yeah looks at your game every few seconds and moves the guide when you reach the next place or boss. It stays in the part of the story you're in, leaves you alone while you're using the guide, and every move has an Undo. It uses some battery.
-- **Last look.** See exactly what it read on your game's screen, and send a report if it got it wrong.
+### New in 0.6.1
+- **One page per act or chapter.** If a guide is split into acts, chapters, discs or parts, each is now one page you scroll through, with the smaller headings inside it. Before, every small heading was a page of its own. Guides you already saved change by themselves.
+- **You can still jump around.** The top line shows which part of the act you're in, Contents lists the places in it, and the arrows or L1 and R1 move heading by heading.
+- **Guides without acts** keep small headings together under the bigger heading they belong to, instead of splitting into scraps.
+- **Lists look the same on every page.** Checkboxes only appear on checklists the guide's author made. Want them on every list? Tap the letters at the top right, then Checkboxes, then Every list.
 
-### Much better at finding your place
-- "Where am I?" now copes with misread pixel letters, such as "Boron Ciy" for "Goron City". If the first look doesn't settle it, it looks closer.
-- It ignores menus, shop talk and your party's names, and prefers the story near you over boss lists at the back.
-
-### Better guides
-- **Text guides** with boxed, starred, underlined or coded headings are now split into chapters. Before, some opened as one long page. Guides you already saved improve by themselves.
-- **Saving** finds the next page on more sites, leaves out repeated contents lists, and won't save a "checking that you are a person" page by mistake.
-- **Free guidebooks now read in the right order,** with endings and boss lists after the story in books that have chapters. Get a guidebook again to fix one you already have.
+### New in 0.6
+- **"Where am I?" copes with misread pixel letters,** ignores menus and your party's names, and looks closer when it isn't sure.
+- **Follow along (still being tested).** Turn it on in Settings under "Where am I?", and the guide moves when you reach the next place or boss. Every move has an Undo.
+- **Last look** shows what it read on your game's screen, and lets you send a report if it got it wrong.
+- **Better saving.** More styles of chapter heading are recognized, the next page is found on more sites, and free guidebooks read in the right order.
 
 ### Install
 Download **FAQ-Yeah.apk** below and open it. It updates earlier versions and keeps your guides.

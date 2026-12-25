@@ -32,11 +32,14 @@ const Parse = (() => {
     const t = uncode(m[3]); return letters(t) >= 3 && t.length <= 60 && !/ {4,}|[|_\\]/.test(t) ? t : null;
   }
   const LIST = /^\s*(?:\[[ xX]?\]|\([ ]\)|[-*\u2022+]|\d{1,2}[.)])\s+(?=\S)/;
-  // Which list items are things to do, as opposed to facts laid out as a list?
-  const ACT = /^(?:first|then|next|now|finally|after that)?,?\s*(?:go|head|walk|run|enter|exit|leave|talk|speak|get|grab|take|pick|collect|open|use|equip|buy|sell|defeat|kill|beat|fight|climb|jump|cross|follow|return|save|push|pull|press|hit|turn|find|search|examine|check|inspect|ride|give|show|choose|select|continue|proceed|make|drop|fall|light|step|move|wait|board|fly|sail|rest|heal|learn|trade|unlock|activate|put|place|set|blow|throw|bring|visit|complete|finish|start|stand|swim|dive|dig|bomb|shoot|destroy|break|solve|look|tell|ask|answer|win|steal|recruit|explore|read|flip|descend|ascend|keep|play|clear)\b/i;
-  const LOOT = /\b(chest|treasure|heart (?:piece|container)|collectible|missable|quest|barrel|hidden item)\b/i;
+  // Headings that name a big part of the story: "Act 1", "CHAPTER IV: The Tower", "Disc Two".
+  const NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
+  const BIG = new RegExp('^(?:walkthrough\\W+)?(?:(?:\\d+(?:\\.\\d+)*|[ivx]+)[.):\\]]*\\s+)?(act|chapter|part|dis[ck]|cd|episode|day|mission|scenario|book|volume|stage|world|phase|akt|acte|acto|atto|ato|chapitre|cap[i\u00ed]tulo|capitolo|kapitel|partie|parte|teil)[\\s.:#-]*(\\d{1,3}|[ivx]{1,6}|' + Object.keys(NUMS).join('|') + ')(?![\\w\u2019\'-]*\\w)(?!\\s*(?:of|to|and|&|/)\\s*\\d)', 'i');
+  const END = /^(?:the )?(?:prologue|epilogue|final (?:act|chapter|part|disc|mission|stage|world))\b/i;
+  const roman = s => [...s.toLowerCase()].reduce((a, c, i, L) => { const V = { i: 1, v: 5, x: 10 }, v = V[c]; return a + (V[L[i + 1]] > v ? -v : v); }, 0);
+  function big(t) { const m = BIG.exec(t.trim()); if (!m) return null; const v = m[2].toLowerCase(); return { word: m[1].toLowerCase().replace('disk', 'disc'), no: NUMS[v] || +v || roman(v), name: m[0].trim() }; }
   const REF = /\b(contents|version|history|revision|credits?|legal|copyright|disclaimer|intro(?:duction)?|faq|questions|controls?|about|thanks|contact|updates?|notes?)\b/i;
-  const DOLIST = /\b(check ?list|to ?-?do|collectibles?|missables?)\b/i;
+  const DOLIST = /\b(check ?-?list|to-? ?do list)\b/i;
   function artLine(l) {
     const t = l.replace(/\s/g, ''); if (!t) return false;
     const sym = (t.match(/[|_\/\\<>=+*#~^`{}\[\]\u2500-\u25ff-]/g) || []).length / t.length;
@@ -48,11 +51,16 @@ const Parse = (() => {
     const L = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map(l => l.trimEnd());
     const out = [{ title: 'Start', blocks: [] }];
     const cur = () => out[out.length - 1];
-    const open = (t, line = '') => {
+    const open = (t, line = '', lv = 1) => {
       t = clean(t); const code = (line.match(new RegExp(CODE)) || [])[0];
       if (cur().title.toLowerCase() === t.toLowerCase()) return;      // same banner above and below a map
-      if (!cur().blocks.length && out.length > 1) { cur().title += ': ' + t; return; }
-      out.push({ title: t, blocks: [], ...(code && !t.includes(code) ? { full: t + ' ' + code } : {}) });
+      const dot = t.match(/^\d+((?:\.\d+)+)/); if (dot) lv += (dot[1].split('.').length - 1) * .2;
+      if (!cur().blocks.length && out.length > 1) {
+        const c = cur(), a = big(c.title), b = big(t); if (a && b && a.word === b.word) { c.title = t; delete c.part; c.bare = true; return; }      // a bare list of the acts
+        if (c.bare && !b) { c.title = t; c.lv = lv; delete c.bare; return; }
+        c.part = b && !a ? t : c.part || c.title; c.title += ': ' + t; c.lv = Math.min(c.lv, lv); return;
+      }
+      out.push({ title: t, blocks: [], lv, ...(code && !t.includes(code) ? { full: t + ' ' + code } : {}) });
     };
     const blank = i => i < 0 || i >= L.length || !L[i].trim();
     let i = 0;
@@ -75,8 +83,10 @@ const Parse = (() => {
       if (short_ && letters(s) >= 3 && s.length < 62 && !artLine(s)) { open(s, l); i += 2; continue; }
       if (s.length < 62 && letters(s) >= 3 && !artLine(coded ? s : l) && !/[,;]$/.test(s) &&
         (under && alone && (!/[.!?]$/.test(s) || !/\.$/.test(s) && isRule(L[i - 1] || '')) || alone && !/[.!?]$/.test(s) && (NUM.test(coded ? s : l) || coded && letters(s) >= 4 && (isRule(L[i - 1] || '') || under) || s === s.toUpperCase() && letters(s) >= 4))) {
-        open(s, l); i++; continue;
+        open(s, l, under || isRule(L[i - 1] || '') || coded || NUM.test(s) ? 1 : 2); i++; continue;
       }
+      // "Act 1" is a heading even with nothing drawn around it, but not as one line of a list of acts.
+      if (blank(i - 1) && s.length < 62 && (big(s) || END.test(s)) && /^[A-Z\d]/.test(s) && !/[.,;!?]$|\.{3}| {3,}/.test(s) && (alone || big(s) && !big(nx) && !LIST.test(nx) && nx.trim().length > 50 && /^\W*(?:\d+|[IVX]+|[A-Z][a-z]+)?\s*$|^\s*[:.\u2013-]/.test(s.slice(big(s).name.length)))) { open(s, l, 1); i++; continue; }
       // gather a chunk of non-blank lines
       let j = i; const c = [];
       while (j < L.length && L[j].trim() && !banner(L[j]) && !(j > i && isRule(L[j]) && !artLine(L[j - 1] || ''))) c.push(L[j++]);
@@ -113,8 +123,8 @@ const Parse = (() => {
         if (n.nodeType === 3) { loose += n.data; continue; }
         if (n.nodeType !== 1) continue;
         const k = n.tagName;
-        if (/^H[1-4]$/.test(k)) { flush(); if (clean(n.textContent)) out.push({ title: clean(n.textContent), blocks: [] }); }
-        else if (k === 'PRE') { flush(); for (const s of text(n.textContent)) { if (s.title !== 'Start') out.push({ title: s.title, blocks: [] }); out[out.length - 1].blocks.push(...s.blocks); } }
+        if (/^H[1-4]$/.test(k)) { flush(); if (clean(n.textContent)) out.push({ title: clean(n.textContent), blocks: [], lv: +k[1], h: 1 }); }
+        else if (k === 'PRE') { flush(); for (const s of text(n.textContent)) { if (s.title !== 'Start') out.push({ ...s, blocks: [] }); out[out.length - 1].blocks.push(...s.blocks); } }
         else if (k === 'TABLE') {
           flush(); const R = [...n.rows].map(r => [...r.cells].map(c => clean(c.textContent))), w = [];
           R.forEach(r => r.forEach((c, i) => w[i] = Math.max(w[i] || 0, c.length)));
@@ -134,11 +144,15 @@ const Parse = (() => {
   const SMALL = /^(a|an|and|at|by|for|from|in|of|on|or|the|to|with|vs)$/i, KEEP = /^([IVX]+|[^AEIOUY]+|HP|MP|EXP|AP|EP|FAQ|NPC|USA|II?I?[A-Z])$/;
   function tidy(t) {
     let r = t.replace(/\s*[[({<](?=[^\])}>]*\d|[A-Z]{3,6}[\])}>])[A-Z0-9_.\-]{2,9}[\])}>]\s*$/, '').replace(/[\s:;,-]+$/, '').trim(); if (letters(r) < 3) return t;
-    if (r === r.toUpperCase() && letters(r) >= 4) r = r.split(' ').map((w, i, all) => { const c = w.replace(/[^A-Za-z0-9]/g, ''); return KEEP.test(c) && c.length < 5 ? w : SMALL.test(c) && all.slice(0, i).some(x => /[A-Z]{2}/.test(x)) ? w.toLowerCase() : w.toLowerCase().replace(/(^|[^a-z\u00e0-\u00ff'\u2019])([a-z\u00e0-\u00ff])/g, (m, a, b) => a + b.toUpperCase()); }).join(' ');
+    if (r === r.toUpperCase() && (letters(r) >= 4 || /^(ACT|DAY)\b/.test(r))) r = r.split(' ').map((w, i, all) => { const c = w.replace(/[^A-Za-z0-9]/g, ''); return KEEP.test(c) && c.length < 5 ? w : SMALL.test(c) && all.slice(0, i).some(x => /[A-Z]{2}/.test(x)) ? w.toLowerCase() : w.toLowerCase().replace(/(^|[^a-z\u00e0-\u00ff'\u2019])([a-z\u00e0-\u00ff])/g, (m, a, b) => a + b.toUpperCase()); }).join(' ');
     return r;
   }
   function finish(out) {
-    const r = out.filter(s => s.blocks.length);
+    // A heading with nothing under it but smaller headings gives its name and rank to the first of those.
+    let up = null; const r = out.filter(s => {
+      if (!s.blocks.length) { if (s.h && (!up || s.lv <= up.lv || big(s.title) && !big(up.title))) up = s; return false; }
+      if (up && s.h && s.lv > up.lv) { s.part = s.part || up.title; s.lv = up.lv; } up = null; return true;
+    });
     r.forEach(s => s.blocks.forEach(b => {
       delete b.end;
       if (b.kind === 'art') { const l = b.text.split('\n'), m = Math.min(...l.filter(x => x.trim()).map(x => x.search(/\S/))); b.text = l.map(x => x.slice(m)).join('\n').replace(/\s+$/, ''); }
@@ -146,15 +160,49 @@ const Parse = (() => {
       if (!b.li) delete b.li;
     }));
     r.forEach(s => {
-      // A run of list items is a to-do list when it has empty boxes, or when at least half of it reads like actions or things to collect.
+      // Only lists the author made for ticking off get checkboxes: ones drawn with empty boxes, or under a "Checklist" heading. Guessing made pages look different for no visible reason.
       const L = s.blocks; for (let i = 0; i < L.length; i++) {
         if (!L[i].li) continue; let j = i; while (j < L.length && L[j].li) j++; const run = L.slice(i, j), box = run.some(b => /^[[(]/.test(b.li));
-        if (box || DOLIST.test(s.title) || !REF.test(s.title) && run.filter(b => ACT.test(b.text) || LOOT.test(b.text)).length * 2 >= run.length) run.forEach(b => b.todo = true);
+        if (box || DOLIST.test(s.title)) run.forEach(b => { if (!box || /^[[(]/.test(b.li)) b.todo = true; });
         i = j;
       }
       const t = tidy(s.title); if (t !== s.title) { s.full = s.full || s.title; s.title = t; }
+      if (s.part) s.part = tidy(s.part); delete s.bare;
     });
     return r.length ? r : [{ title: 'Start', blocks: [{ kind: 'step', text: 'This file has no readable text.' }] }];
+  }
+  /* Pages: what is read in one go. An act or chapter is one page with its smaller headings inside, however many there are.
+     Without those, small headings stay on the page of the bigger heading above them unless that would get long. */
+  const BACK = /\b(contents|version|history|credits?|legal|copyright|disclaimer|faqs?|questions|thanks|contact|appendi\w+|items?|weapons?|armou?r|equipment|bestiary|enem(?:y|ies)|shops?|secrets?|side ?-?quests?|cheats?|codes?|characters?|lists?|passwords?|trivia|glossary|tips)\b/i;
+  function pages(L) {
+    const n = L.length, size = L.map(s => s.blocks.reduce((a, b) => a + (b.text || '').length, 0)), lv = L.map(s => s.lv || 1), nm = L.map(s => big(s.part || '') || big(s.full || '') || big(s.title));
+    const by = {}; nm.forEach((b, i) => { if (b) (by[b.word] = by[b.word] || []).push(i); });
+    const kinds = Object.keys(by).map(w => {
+      let I = by[w]; const to = k => k + 1 < I.length ? I[k + 1] : n;
+      I = I.filter((s, k) => !(size.slice(s, to(k)).reduce((a, b) => a + b, 0) < 250 && I.slice(k + 1).some(j => nm[j].no === nm[s].no)));      // the contents list at the top
+      return I;
+    }).filter(I => new Set(I.map(i => nm[i].no)).size > 1).sort((a, b) => a.length - b.length);
+    const major = new Map(); kinds.forEach((I, k) => I.forEach(i => major.set(i, k - kinds.length)));      // Disc above Chapter above everything else
+    if (kinds.length) {
+      const top = -kinds.length, first = Math.min(...major.keys()), end = Math.max(...kinds[0]); let open = -1, back = false;
+      for (let i = 0; i < n; i++) {
+        if (major.has(i)) { open = i; continue; }
+        if (END.test(L[i].title)) { major.set(i, top); open = i; continue; }
+        if (i > end && !back && lv[i] <= 1.01 && BACK.test(L[i].title)) back = true;
+        if (open >= 0 && (back && lv[i] <= 1.01 || L[i].h && lv[i] < (L[open].lv || 1))) lv[i] = top;
+      }
+      major.forEach((v, i) => lv[i] = v);
+    }
+    const out = [], add = (from, to, under) => { const s = L[from], name = major.has(from) && nm[from]; out.push({ from, to, title: (to > from + 1 && s.part || s.title).replace(/^walkthrough\W+(?=\w)/i, ''), big: name ? tidy(name.name) : '', under }); };
+    const walk = (a, b, under) => { for (let i = a; i < b;) {
+      let j = i + 1, t = size[i]; while (j < b && lv[j] > lv[i]) t += size[j++];
+      if (t <= (major.has(i) ? 12e4 : 2e4)) add(i, j, under); else { add(i, i + 1, under); walk(i + 1, j, major.has(i) ? L[i].part || L[i].title : under); }
+      i = j;
+    } };
+    walk(0, n, '');
+    // A scrap under a plain capitals line is not worth a page turn.
+    const r = []; out.forEach(p => { const q = r[r.length - 1]; if (q && !major.has(p.from) && L[p.from].lv === 2 && !L[p.from].h && size.slice(p.from, p.to).reduce((a, b) => a + b, 0) < 400 && size.slice(q.from, q.to).reduce((a, b) => a + b, 0) < 2e4 && L[q.from].title !== 'Start') q.to = p.to; else r.push(p); });
+    return r;
   }
   const STOP = new Set('the a an of in at to and on part chapter section'.split(' '));
   // One-word titles too common to prove where the player is.
@@ -193,7 +241,7 @@ const Parse = (() => {
       .filter(d => d.v > 0).sort((a, b) => b.v - a.v).slice(0, max);
   }
   // Guides the app builds itself (spreadsheets, translations) are stored as sections already.
-  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && /^(step|art|img)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => ({ kind: b.kind, text: b.text, src: b.src, li: typeof b.li === 'string' ? b.li.slice(0, 4) : undefined })) }))); }
+  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), ...(+s.lv ? { lv: +s.lv } : {}), ...(s.h ? { h: 1 } : {}), ...(typeof s.part === 'string' ? { part: s.part } : {}), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && /^(step|art|img)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => ({ kind: b.kind, text: b.text, src: b.src, li: typeof b.li === 'string' ? b.li.slice(0, 4) : undefined })) }))); }
   // A spreadsheet becomes one section per sheet, each holding its table. Takes the unzipped files as text.
   function xlsx(files) {
     const xml = s => new DOMParser().parseFromString(s, 'application/xml'), all = (d, t) => [...d.getElementsByTagNameNS('*', t)];
@@ -209,6 +257,6 @@ const Parse = (() => {
       return { title: sh.getAttribute('name') || 'Sheet', blocks: out };
     }).filter(Boolean);
   }
-  return { text, html, json, xlsx, match, sameGame, rank, words, title, tidy, REF, COMMON };
+  return { text, html, json, xlsx, pages, big, match, sameGame, rank, words, title, tidy, REF, COMMON };
 })();
 if (typeof module !== 'undefined') module.exports = Parse;

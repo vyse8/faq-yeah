@@ -39,9 +39,9 @@ loops back to the harbor.
 
 Blow the Brass Whistle beside the hollow log. An owl drops the Moss Key.
 
-- Chest behind the third tree: Bandage
-- Chest across the stream: 120 shells
-- Stump by the exit: rest here to refill your lamp
+[ ] Chest behind the third tree: Bandage
+[ ] Chest across the stream: 120 shells
+[ ] Stump by the exit: rest here to refill your lamp
 
 Three Thornbacks block the exit. Fire works best on them. Hit the one in
 the middle first, because it heals the other two.

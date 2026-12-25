@@ -150,6 +150,8 @@ pre{margin:0;font-family:"Overpass Mono",Consolas,monospace;line-height:1.18;whi
 #where2.auto{background:var(--soft);color:var(--onsoft)}#where2.auto::before{content:"";width:9px;height:9px;border-radius:50%;background:#3ecf7a}#where2.auto svg{display:none}#where2.auto.mini{padding:0 21px}
 #where2.busy{opacity:.8}#where2.busy svg{animation:bob .7s infinite alternate ease-in-out}@keyframes bob{to{transform:translateY(-4px)}}
 .col.read{padding-bottom:84px}
+.read section{display:flex;flex-direction:column;gap:6px;scroll-margin-top:4px}.read section+section{margin-top:22px}.read section>h2{padding:6px 16px 2px;font-size:22px}
+.row.in{padding-left:34px;min-height:44px}.row.in b{font-weight:500}
 .pick2{padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px}
 
 /* Sheet for reading options */

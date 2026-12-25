@@ -19,7 +19,7 @@ Built for the AYN Thor and other dual-screen Android handhelds. Great on foldabl
   </tr>
   <tr>
     <td><b>It knows what you're playing.</b> Start a game and its guide opens by itself.</td>
-    <td><b>Never lose your line.</b> Tap to mark your place. To-do lists get checkboxes, and maps stay intact.</td>
+    <td><b>Never lose your line.</b> Tap to mark your place. Each act or chapter is one page, and maps stay intact.</td>
   </tr>
   <tr>
     <td><img src="docs/step.png" alt="One instruction in large type with one button"></td>
