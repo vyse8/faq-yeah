@@ -110,12 +110,33 @@ const Parse = (() => {
     }
     return finish(out);
   }
+  const MAPPY = /(^|[^a-z])(maps?|floor ?plan|dungeon layout)([^a-z]|$)/i;
+  /* A table keeps its rows, so the reader can draw it to fit. Its text is for searching. */
+  const table = (rows, head) => ({ kind: 'table', rows, ...(head ? { head: true } : {}), text: rows.map(r => r.join('   ')).join('\n') });
+  function grid(t) {            // rows of cells, with cells that span several rows repeated in each
+    const R = [], span = []; [...t.rows].forEach(r => { const o = []; let c = 0; const fill = () => { while (span[c] && span[c].n > 0) { o[c] = span[c].t; span[c].n--; c++; } };
+      for (const x of r.cells) { fill(); const t = clean([...x.childNodes].map(n => n.textContent).join(' ')); if (x.rowSpan > 1) span[c] = { n: Math.min(x.rowSpan, 200) - 1, t }; o[c++] = t; for (let k = 1; k < Math.min(x.colSpan, 20); k++) o[c++] = ''; } fill(); if (o.some(Boolean)) R.push(Array.from(o, x => x || '')); });
+    const w = Math.max(0, ...R.map(r => r.length)), used = Array.from({ length: w }, (_, i) => R.some(r => r[i])); return R.map(r => Array.from({ length: w }, (_, i) => r[i] || '').filter((_, i) => used[i]));
+  }
+  /** Is this drawing a map, or a table and other text laid out in columns? */
+  function isMap(t) {
+    const L = t.split('\n').filter(l => l.trim()), rule = l => /^[\s|+\-=_*~#.o:]+$/.test(l) && /[-=_*~#]{4}/.test(l) && !/[-=_*~#]\s{3,}[-=_*~#|]/.test(l.trim()), D = L.filter(l => !rule(l)); if (L.length < 4 || D.length < 2) return false;
+    const say = D.filter(l => /[A-Za-z0-9]{2}/.test(l)), wall = D.length - say.length; if (wall / D.length > .3) return true;
+    const cut = say.map(l => { const at = []; for (const m of l.matchAll(/(^\s*\|?\s*|\s{2,}|\s*\|\s*)(?=[^\s|])/g)) at.push(m.index + m[0].length); return at; });
+    const n = {}; cut.forEach(a => a.slice(1).forEach(p => n[p] = (n[p] || 0) + 1)); const lined = Math.max(0, ...Object.values(n)) / say.length;
+    const ink = D.join('').replace(/\s/g, ''), sym = (ink.match(/[|_\/\\<>=+*#~^`{}\[\]\u2500-\u25ff-]/g) || []).length / ink.length;
+    return lined >= .6 ? sym > .5 : sym > .28 || wall > 1 && sym > .15;
+  }
   function html(src) {
     const d = new DOMParser().parseFromString(src, 'text/html');
     d.querySelectorAll('script,style,nav,footer,aside,form,noscript,iframe').forEach(e => e.remove());
+    // Notices and link boxes that wikis put around an article. Credits to other sites stay.
+    d.querySelectorAll('.noprint,.messagebox,.ambox,.metadata,.navbox,.toccolours,.toc,#toc,.mw-editsection').forEach(e => { if (!/originally written|substantial amount/i.test(e.textContent)) e.remove(); });
+    d.querySelectorAll('table').forEach(e => { if (e.rows.length < 3 && e.textContent.length < 600 && /printable version of|has related information at|requests that more images|development stages/i.test(e.textContent)) e.remove(); });
     const out = [{ title: 'Start', blocks: [] }];
     const add = (kind, t, li) => { if (t.trim()) out[out.length - 1].blocks.push({ kind, text: t, li }); };
     const BLOCK = 'img,h1,h2,h3,h4,p,li,pre,table,div,section,article,ul,ol,blockquote,dl,dt,dd';
+    const pic = n => { const src = n.getAttribute('src') || '', w = +n.getAttribute('width') || 0; if (/^data:image\/(png|jpe?g|gif|webp)/i.test(src)) out[out.length - 1].blocks.push({ kind: 'img', src, text: clean(n.alt || ''), ...(MAPPY.test(n.alt + ' ' + n.title) ? { map: true } : {}), ...(w ? { w } : {}), ...(/\b(logo(type)?|wordmark|box ?art|cover art)\b/i.test(n.alt + ' ' + n.title) ? { deco: true } : {}) }); };
     (function walk(el) {
       let loose = '';
       const flush = () => { add('step', clean(loose)); loose = ''; };
@@ -126,11 +147,12 @@ const Parse = (() => {
         if (/^H[1-4]$/.test(k)) { flush(); if (clean(n.textContent)) out.push({ title: clean(n.textContent), blocks: [], lv: +k[1], h: 1 }); }
         else if (k === 'PRE') { flush(); for (const s of text(n.textContent)) { if (s.title !== 'Start') out.push({ ...s, blocks: [] }); out[out.length - 1].blocks.push(...s.blocks); } }
         else if (k === 'TABLE') {
-          flush(); const R = [...n.rows].map(r => [...r.cells].map(c => clean(c.textContent))), w = [];
-          R.forEach(r => r.forEach((c, i) => w[i] = Math.max(w[i] || 0, c.length)));
-          add('art', R.map(r => r.map((c, i) => c.padEnd(w[i])).join('   ').trimEnd()).join('\n'));
+          flush(); const R = grid(n), wide = Math.max(0, ...R.map(r => r.length)), cells = [...n.rows].flatMap(r => [...r.cells]);
+          // Boxes drawn with a table, such as a boss's name over its strategy, are just text. So is anything holding lists or pictures as its main part.
+          if (wide < 2 || R.length < 2 && cells.some(c => c.textContent.length > 60) || cells.some(c => c.querySelector('table,ul,ol,h1,h2,h3,h4') && c.textContent.length > 250)) { [...n.rows].forEach(r => [...r.cells].forEach(walk)); if (n.caption) add('step', clean(n.caption.textContent)); }
+          else { const first = n.rows[0] && [...n.rows[0].cells], head = R.length > 1 && !!first && first.length > 1 && (first.every(c => c.tagName === 'TH') || !!n.tHead); if (R.length) out[out.length - 1].blocks.push(table(R, head)); n.querySelectorAll('img').forEach(pic); }
         }
-        else if (k === 'IMG') { if (/^data:image\/(png|jpe?g|gif|webp)/i.test(n.getAttribute('src') || '')) { flush(); out[out.length - 1].blocks.push({ kind: 'img', src: n.getAttribute('src'), text: clean(n.alt || '') }); } }
+        else if (k === 'IMG') { if (/^data:image/i.test(n.getAttribute('src') || '')) { flush(); pic(n); } }
         else if (k === 'BR') loose += ' ';
         else if (n.matches(BLOCK)) { flush(); n.querySelector(BLOCK) ? walk(n) : add('step', clean(n.textContent), k === 'LI' ? n.parentElement.tagName === 'OL' ? [...n.parentElement.children].indexOf(n) + 1 + '.' : '-' : undefined); }
         else if (n.querySelector(BLOCK)) { flush(); walk(n); }
@@ -156,7 +178,8 @@ const Parse = (() => {
     r.forEach(s => s.blocks.forEach(b => {
       delete b.end;
       if (b.kind === 'art') { const l = b.text.split('\n'), m = Math.min(...l.filter(x => x.trim()).map(x => x.search(/\S/))); b.text = l.map(x => x.slice(m)).join('\n').replace(/\s+$/, ''); }
-      else if (WARN.test(b.text)) b.warn = true;
+      if (b.kind === 'art' && s !== r[0] && isMap(b.text) || b.kind === 'art' && s === r[0] && s.title !== 'Start' && isMap(b.text)) b.map = true;      // drawings before the first heading are logos
+      if (b.kind === 'step' && WARN.test(b.text)) b.warn = true;
       if (!b.li) delete b.li;
     }));
     r.forEach(s => {
@@ -193,7 +216,7 @@ const Parse = (() => {
       }
       major.forEach((v, i) => lv[i] = v);
     }
-    const out = [], add = (from, to, under) => { const s = L[from], name = major.has(from) && nm[from]; out.push({ from, to, title: (to > from + 1 && s.part || s.title).replace(/^walkthrough\W+(?=\w)/i, ''), big: name ? tidy(name.name) : '', under }); };
+    const out = [], add = (from, to, under) => { const s = L[from], name = major.has(from) && nm[from]; out.push({ from, to, title: (to > from + 1 && s.part || s.title).replace(/^walkthrough\W+(?=\w)/i, ''), big: name ? tidy(name.name).replace(/^walkthrough\W+(?=\w)/i, '') : '', under }); };
     const walk = (a, b, under) => { for (let i = a; i < b;) {
       let j = i + 1, t = size[i]; while (j < b && lv[j] > lv[i]) t += size[j++];
       if (t <= (major.has(i) ? 12e4 : 2e4)) add(i, j, under); else { add(i, i + 1, under); walk(i + 1, j, major.has(i) ? L[i].part || L[i].title : under); }
@@ -241,7 +264,7 @@ const Parse = (() => {
       .filter(d => d.v > 0).sort((a, b) => b.v - a.v).slice(0, max);
   }
   // Guides the app builds itself (spreadsheets, translations) are stored as sections already.
-  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), ...(+s.lv ? { lv: +s.lv } : {}), ...(s.h ? { h: 1 } : {}), ...(typeof s.part === 'string' ? { part: s.part } : {}), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && /^(step|art|img)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => ({ kind: b.kind, text: b.text, src: b.src, li: typeof b.li === 'string' ? b.li.slice(0, 4) : undefined })) }))); }
+  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), ...(+s.lv ? { lv: +s.lv } : {}), ...(s.h ? { h: 1 } : {}), ...(typeof s.part === 'string' ? { part: s.part } : {}), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && (b.kind !== 'table' || Array.isArray(b.rows) && b.rows.every(Array.isArray)) && /^(step|art|img|table)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => b.kind === 'table' ? table(b.rows.map(r => r.map(c => String(c ?? ''))), !!b.head) : ({ kind: b.kind, text: b.text, src: b.src, ...(b.map ? { map: true } : {}), ...(+b.w ? { w: +b.w } : {}), ...(b.deco ? { deco: true } : {}), li: typeof b.li === 'string' ? b.li.slice(0, 4) : undefined })) }))); }
   // A spreadsheet becomes one section per sheet, each holding its table. Takes the unzipped files as text.
   function xlsx(files) {
     const xml = s => new DOMParser().parseFromString(s, 'application/xml'), all = (d, t) => [...d.getElementsByTagNameNS('*', t)];
@@ -251,12 +274,11 @@ const Parse = (() => {
     return all(xml(files['xl/workbook.xml']), 'sheet').map(sh => {
       const f = files[rel[sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]]; if (!f) return null;
       const rows = all(xml(f), 'row').slice(0, 3000).map(r => { const o = []; all(r, 'c').forEach((c, i) => { const v = all(c, 'v')[0], t = c.getAttribute('t'), k = c.getAttribute('r') ? col(c.getAttribute('r')) : i; if (k > 60) return; o[k] = (t === 's' ? shared[+v?.textContent] : t === 'inlineStr' ? all(c, 't').map(x => x.textContent).join('') : t === 'b' ? (v?.textContent === '1' ? 'Yes' : 'No') : v?.textContent) || ''; }); return Array.from(o, x => clean(x || '')); }).filter(r => r.some(Boolean));
-      if (!rows.length) return null; const w = []; rows.forEach(r => r.forEach((c, i) => w[i] = Math.max(w[i] || 0, c.length)));
-      const line = r => r.map((c, i) => c.padEnd(w[i])).join('   ').trimEnd(), out = [];
-      for (let i = 0; i < rows.length; i += 60) out.push({ kind: 'art', text: rows.slice(i, i + 60).map(line).join('\n') });
+      if (!rows.length) return null; const n = Math.max(...rows.map(r => r.length)), full = rows.map(r => Array.from({ length: n }, (_, i) => r[i] || '')), head = n > 1 && rows.length > 1 && full[0].filter(Boolean).length > n / 2 && full[0].every(c => !/^[\d.,%-]+$/.test(c)), out = [], from = head ? 1 : 0;
+      for (let i = from; i < rows.length; i += 60) out.push(table([...(head ? [full[0]] : []), ...full.slice(i, i + 60)], head));
       return { title: sh.getAttribute('name') || 'Sheet', blocks: out };
     }).filter(Boolean);
   }
-  return { text, html, json, xlsx, pages, big, match, sameGame, rank, words, title, tidy, REF, COMMON };
+  return { text, html, json, xlsx, pages, big, isMap, match, sameGame, rank, words, title, tidy, REF, COMMON };
 })();
 if (typeof module !== 'undefined') module.exports = Parse;

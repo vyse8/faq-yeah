@@ -36,7 +36,7 @@
   if (preLen > 400 && preLen > len(root) * .6) return JSON.stringify({ ...out, type: 'text', body: pres.map(p => p.textContent).join('\n\n') });
   const o = [root, ...root.querySelectorAll('*')], copy = root.cloneNode(true), c = [copy, ...copy.querySelectorAll('*')], drop = [];
   const JUNK = /^(SCRIPT|STYLE|NOSCRIPT|IFRAME|NAV|FORM|BUTTON|INPUT|SELECT|TEXTAREA|SVG|VIDEO|AUDIO|CANVAS|OBJECT|EMBED|FOOTER|ASIDE|LINK|META|TEMPLATE)$/i;
-  const NOISE = /(^|[\s_-])(ads?|advert\w*|sidebar|comments?|share|social|cookie\w*|newsletter|breadcrumbs?|editsection|navbox|related)([\s_-]|$)/i;
+  const NOISE = /(^|[\s_-])(ads?|advert\w*|sidebar|comments?|share|social|cookie\w*|newsletter|breadcrumbs?|editsection|navbox|ambox|messagebox|noprint|toc|related)([\s_-]|$)/i;
   o.forEach((e, i) => {
     const k = c[i]; if (i && (lists.some(x => x.e === e) || JUNK.test(e.tagName) || NOISE.test((e.getAttribute('class') || '') + ' ' + e.id) || getComputedStyle(e).display === 'none')) { drop.push(k); return; }
     let keep = {};
@@ -45,7 +45,8 @@
       let abs = ''; try { abs = new URL(u, location.href).href; } catch {}
       if (!/^https?:/.test(abs) || w && w < 48) { drop.push(k); return; }
       let n = out.imgs.indexOf(abs); if (n < 0) n = out.imgs.push(abs) - 1;
-      keep = { src: 'faq-img:' + n, alt: e.alt || '' };
+      let file = ''; try { file = decodeURIComponent(abs.split(/[?#]/)[0].split('/').pop().replace(/%(?![0-9a-f]{2})/gi, '')).replace(/^\d+px-/, '').replace(/\.\w+$/, '').replace(/[_+-]+/g, ' '); } catch {}      // often the only sign that a picture is a map
+      keep = { src: 'faq-img:' + n, alt: e.alt || '', title: file, ...(w ? { width: w } : {}) };
     }
     [...k.attributes].forEach(a => k.removeAttribute(a.name)); for (const a in keep) k.setAttribute(a, keep[a]);
   });

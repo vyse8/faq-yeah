@@ -1,4 +1,13 @@
-**Acts and chapters now read as one page.** Thanks to Kellan for the feedback.
+**Maps, tables and Contents, rebuilt.**
+
+### New in 0.6.2
+- **Maps shows maps.** Before, it listed every table and notice in the guide. Pictures and tables now have their own lists, and what's near you in the guide comes first. Tap a name to go to that spot.
+- **Tables you can read.** Tables from web guides used to shrink to tiny text. Now they fit the screen, and big ones become a card for each row. Wide text drawings scroll sideways instead of shrinking away.
+- **Contents you can use.** Search for a chapter or place, and open any act to see what's inside. Names are no longer hidden unless you ask for it: Settings, then "Hide names of sections ahead".
+- **On a foldable,** the second pane opens for maps only.
+- **Cleaner web guides,** without the site's notices and link boxes, and long titles no longer cover the arrows.
+
+Guides you already saved improve by themselves. To get picture names in a free guidebook you already have, get it again.
 
 ### New in 0.6.1
 - **One page per act or chapter.** If a guide is split into acts, chapters, discs or parts, each is now one page you scroll through, with the smaller headings inside it. Before, every small heading was a page of its own. Guides you already saved change by themselves.

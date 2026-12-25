@@ -72,7 +72,7 @@ Needs a 64-bit device with Android 8 or later with an up-to-date Android System 
 
 **Looks out for you**
 - Warns you about steps you can miss for good.
-- Hides the names of sections ahead, so the contents page never spoils anything.
+- Can hide the names of sections ahead, so the contents page never spoils anything.
 - Drops pins on maps, searches everything, and backs up your whole library to one file.
 
 **Yours to arrange**

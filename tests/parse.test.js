@@ -85,6 +85,12 @@ test('an act or chapter is one page, however its headings are drawn', () => {
   assert.equal(P.pages(P.text(SAMPLE)).length, 4, 'guides without acts keep their own headings'); assert.equal(P.text('In the castle.\n\nAct 2 of the play is on. Act 3 follows.\n\nPart of the wall is loose.').length, 1);
   assert.equal(P.big('Part of the wall'), null); assert.equal(P.big('Chapter IV: The Tower').no, 4); assert.equal(P.big('Disc 1 of 2'), null);
 });
+test('maps are told apart from tables, boxes and move lists', () => {
+  const maps = ['      ____________\n     |            |\n     |  Net loft  |\n     |____  ______|\n          ||\n  ________||_____', '+---+---+---+---+\n| A |   | S |   |\n+---+---+---+ B |\n|   |   |   |   |\n+---+---+---+---+', '  [1F]\n  [A]--[B]--[C]\n        |    |\n       [D]--[E]--[Boss]\n        |\n      [Start]', '#########################\n#   C   #       #   K   #\n#       D       D       #\n####D########D###########\n#   S   #       #   B   #\n#########################'];
+  const not = ['HP: 400     Weak: Fire\nEXP: 90     Gold: 200\nSteal: Ore  Drop: None', 'Item           Price   Effect\n----------------------------\nPotion         50 G    Heals 50\nHi-Potion      300 G   Heals 200', '+------------+-------+--------+\n| Weapon     | Price | Attack |\n+------------+-------+--------+\n| Iron Sword | 400   | 12     |\n| Mythril    | 1200  | 28     |\n+------------+-------+--------+', 'o----------------------------------o\n| BOSS: Old Lampjaw                |\n| HP: 3400   EXP: 500   Gold: 900  |\n| Weak: Light                      |\no----------------------------------o', 'P = Punch      K = Kick\nF = Forward    B = Back\nFireball       D, DF, F + P\nUppercut       F, D, DF + P'];
+  maps.forEach(m => assert.ok(P.isMap(m), m)); not.forEach(m => assert.ok(!P.isMap(m), m));
+  const j = P.json(JSON.stringify([{ title: 'A', blocks: [{ kind: 'table', text: '', rows: [['Item', 'Price'], ['Rope', 40]], head: true }, { kind: 'table', text: 'x', rows: 'no' }] }])); assert.equal(j[0].blocks.length, 1); assert.equal(j[0].blocks[0].text, 'Item   Price\nRope   40');
+});
 test('titles are tidied without losing meaning', () => {
   for (const [a, b] of [['THE TOWER OF BABEL [WT-14]', 'The Tower of Babel'], ['IV. KISLEV', 'IV. Kislev'], ['Items (Disc 2)', 'Items (Disc 2)'], ['Mosswood', 'Mosswood'], ["DAN'S HOUSE:", "Dan's House"], ['HP AND EP', 'HP and EP'], ['Boss: Redrum', 'Boss: Redrum']]) assert.equal(P.tidy(a), b);
 });

@@ -14,7 +14,7 @@ const SOURCES = [
   ['Manuals', q => 'https://archive.org/search?query=' + (q ? q + '%20manual' : 'game%20manual') + '&and%5B%5D=mediatype%3A%22texts%22', 'Scanned booklets at the Internet Archive'],
   ['Web search', q => 'https://duckduckgo.com/?q=' + (q ? q + '+' : 'game+') + 'walkthrough+guide', 'Look everywhere else']];
 
-let S = { v: 3, cur: 'sample', guides: [], covers: {}, set: { look: 'night', font: 'sign', fs: 18, step: false, raw: false, dock: true, veil: true, follow: true, pad: true, auto: true, awake: false, updates: true, tick: 'auto', art: true, eyesAuto: false } };
+let S = { v: 4, cur: 'sample', guides: [], covers: {}, set: { look: 'night', font: 'sign', fs: 18, step: false, raw: false, dock: true, veil: false, follow: true, pad: true, auto: true, awake: false, updates: true, tick: 'auto', art: true, eyesAuto: false } };
 const sample = () => ({ id: 'sample', game: 'Saltlight', name: 'Sample walkthrough', type: 'text' });
 const SRC = { sample: SAMPLE }, parsed = {};
 let view = 'games', gameOpen = '', q = '', want = '', focus = 0, V = null, hl = '', edit = '', link = { ra: '', retro: '' };
@@ -42,6 +42,10 @@ const pageNo = (i, g = G()) => Math.max(0, pages(g).findIndex(p => i >= p.from &
 const P = (g = G()) => g.p || (g.p = { s: 0, y: 0, done: {}, pins: {} });
 const key = (s, b) => s + '.' + b;
 const isArt = b => b.kind === 'art' || b.kind === 'img';
+// What a block is for: maps get their own list and pane, tables and other pictures stay with the text.
+const isMap = b => !!b.map, sort = b => isMap(b) ? 'map' : b.kind === 'img' ? !b.deco && (!b.w || b.w > 90) ? 'pic' : '' : b.kind === 'art' || b.kind === 'table' ? 'table' : '';
+// An update can find a guide's headings differently. Go by the name of the section you were in, not its number.
+function realign(g) { const p = g.p; if (!flows(g) || SRC[g.id] == null || !p || !g.at_) return; const L = secs(g); if (L[p.s] && L[p.s].title === g.at_) return; let b = -1; L.forEach((s, i) => { if (s.title === g.at_ && (b < 0 || Math.abs(i - p.s) < Math.abs(b - p.s))) b = i; }); if (b >= 0) { p.s = b; p.far = Math.max(b, Math.min(p.far || 0, L.length - 1)); p.y = null; p.here = ''; } }
 const steps = i => secs()[i].blocks.map((b, n) => ({ ...b, n })).filter(b => b.kind === 'step');
 // Only things to do get a checkbox. Everything else is just text to read.
 const ticks = b => b.kind === 'step' && (S.set.tick === 'all' || S.set.tick === 'lists' && !!b.li || S.set.tick !== 'off' && !!b.todo);
@@ -56,6 +60,7 @@ async function open(id, opt = {}) {
   if (S.cur !== id && G()) count(G()); typing(false);
   S.cur = id; g.at = Date.now(); hl = ''; focus = 0; menu(false);
   if (await load(g) == null) toast('This guide is missing its file. Add it again under Games.');
+  realign(g);
   if (opt.s != null) { P().s = opt.s; P().y = null; }
   if (id === 'sample') S.tried = true; view = 'guide'; count(g); draw(); save();
 }
@@ -64,7 +69,7 @@ function toast(msg, undo, label) {
   t.lastElementChild.hidden = !undo; t.lastElementChild.textContent = label || 'Undo'; t.lastElementChild.onclick = () => { t.hidden = true; undo(); };
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, undo ? (label ? 12000 : 7000) : 4000);
 }
-function go(i, y = null) { const n = secs().length; if (P().s !== i) delete P().end; P().s = Math.max(0, Math.min(n - 1, i)); P().y = y; P().when = Date.now(); G().at = Date.now(); G().at_ = secs()[P().s].title; focus = 0; view = 'guide'; count(G()); draw(); const f = [...$$('#body .st,#body .art,#body .pager .btn:last-child')].findIndex(e => e.dataset.at && +e.dataset.at.split('.')[0] >= P().s); focus = Math.max(0, f); save(); }
+function go(i, y = null) { const n = secs().length; if (P().s !== i) delete P().end; P().s = Math.max(0, Math.min(n - 1, i)); P().y = y; P().when = Date.now(); G().at = Date.now(); G().at_ = secs()[P().s].title; focus = 0; view = 'guide'; count(G()); draw(); const f = [...$$(LINES)].findIndex(e => e.dataset.at && +e.dataset.at.split('.')[0] >= P().s); focus = Math.max(0, f); save(); }
 // Tapping text marks your place, so you can find the line again after looking up at the game.
 function touch(at) { const p = P(), [s, n] = at.split('.').map(Number); if (ticks(secs()[s].blocks[n])) { toggle(n, s); return; } p.here = p.here === at ? '' : at; save(); }
 const finished = () => { P().end = 1; save(); };
@@ -73,8 +78,18 @@ const keep = () => { if (view === 'guide' && G() && flows(G())) P().y = $('#body
 
 /* ---------- drawing ---------- */
 const cols = t => t.split('\n').reduce((m, l) => Math.max(m, l.length), 1);
-const artHtml = (b, s, n) => `<button class="art${b.kind === 'img' ? ' pic' : ''}" data-art="${s}.${n}">${b.kind === 'img' ? `<img src="${esc(b.src)}" alt="${esc(b.text)}" loading="lazy">` : `<pre data-c="${cols(b.text)}">${esc(b.text)}</pre>`}<span>${svg('zoom')}Tap to zoom</span></button>`;
-function fit() { $$('.art pre').forEach(p => { const w = p.parentElement.clientWidth - 20; if (w > 0) p.style.fontSize = Math.max(5, Math.min(17, w / (p.dataset.c * .632))) + 'px'; }); }
+const artHtml = (b, s, n, mini) => `<button class="art${mini ? ' mini' : ''}${b.kind === 'img' ? ' pic' : ''}" data-art="${s}.${n}">${b.kind === 'img' ? `<img src="${esc(b.src)}" alt="${esc(b.text)}" loading="lazy">` : `<pre data-c="${cols(b.text)}">${esc(b.text)}</pre>`}${mini ? '' : `<span>${svg('zoom')}Tap to zoom</span>`}</button>`;
+// Drawings shrink to fit, but never past readable. Wider ones scroll sideways instead.
+function fit() { $$('.art pre').forEach(p => { const a = p.parentElement, w = a.clientWidth - 28; if (w <= 0) return; const f = w / (p.dataset.c * .61), small = f < 9.5 && !a.classList.contains('mini'); a.classList.toggle('wide', small); p.style.fontSize = (small ? 11 : Math.max(2, Math.min(17, f))) + 'px'; }); }
+/* Tables: columns when they fit, otherwise one card for each row. */
+let tableW = 0;
+const bodyW = () => Math.min($('#body').clientWidth - 36, 46 * 16) || 340;
+function tableHtml(b, s, n) {
+  const R = b.rows, c = R[0].length, need = R[0].map((_, i) => Math.min(Math.max(...R.map(r => r[i].length)), Math.max(12, ...R.map(r => Math.max(...r[i].split(/[\s-]/).map(w => w.length)))))).reduce((a, x) => a + x + 2.4, 0), H = b.head ? R[0] : null, D = H ? R.slice(1) : R, long = R.some(r => r.some(t => t.length > 160)) && c > 2;
+  const in_ = !long && need * S.set.fs * .53 <= bodyW() || c < 2 ? `<table>${H ? `<thead><tr>${H.map(t => `<th>${mark(t)}</th>`).join('')}</tr></thead>` : ''}<tbody>${D.map(r => `<tr>${r.map(t => `<td>${mark(t)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : D.map(r => { const k = r.findIndex(Boolean), num = H && /^(#|no\.?|\d{1,3}\.?)$/i.test(r[k]) || /^\d{1,3}\.?$/.test(r[k]), t = num && r[k + 1] ? k + 1 : k; return `<div class="rec"><b>${num && t > k ? `<i>${esc(r[k])}</i>` : ''}${mark(r[t])}</b>${r.map((v, i) => i <= t || !v ? '' : `<p>${H && H[i] ? `<small>${esc(H[i])}</small>` : ''}${mark(v)}</p>`).join('')}</div>`; }).join('');
+  return `<div class="tb" data-at="${s}.${n}">${in_}</div>`;
+}
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 const INSIDE = ['guide', 'jump', 'maps', 'find', 'goals'];          // views about the open guide
 const nav = (k, t, ic = k, on = view === k) => `<button data-v="${k}" aria-current="${on}"><i>${svg(ic)}</i>${t}</button>`;
@@ -125,18 +140,19 @@ const col = (h, c = '') => `<div class="col ${c}">${h}</div>`;
 const real = () => S.guides.filter(g => g.id !== 'sample' || S.tried);
 
 function guide() {
+  tableW = bodyW();
   const g = G(), i = P().s, sec = secs()[i], done = P().done;
   if (!flows(g) || !sec) return '';
   const st = steps(i), last = i >= secs().length - 1;
   if (S.set.step && st.length) {
     const a = st.findIndex(b => !done[key(i, b.n)]);
     if (a < 0) return `<div id="step"><div class="say">${esc(sec.title)} is finished.</div><div class="go"><button class="btn plain" data-back>Undo</button>${last ? '<button class="btn" data-end>Finish guide</button>' : '<button class="btn" data-next>Next section</button>'}</div></div>`;
-    const b = st[a], nx = st[a + 1], art = sec.blocks.findIndex(isArt);
+    const b = st[a], nx = st[a + 1], art = Math.max(sec.blocks.findIndex(isMap), -1);
     return `<div id="step"><small>${a + 1} of ${st.length} in this section</small><div class="say">${miss(b)}${esc(b.text)}</div><div class="next">${nx ? 'Then: ' + esc(nx.text) : 'Last step in this section'}</div><div class="go"><button class="btn plain" data-back ${a ? '' : 'hidden'}>Back</button>${art < 0 ? '' : `<button class="btn plain" data-art="${i}.${art}">Map</button>`}<button class="btn" data-did="${b.n}">${ticks(b) ? 'Done' : 'Next'}</button></div></div>`;
   }
   const pg = pageOf(i), many = pg.to - pg.from > 1, no = pageNo(i), end = no >= pages().length - 1, nextUp = pages()[no + 1], one = i => { const sec = secs()[i]; return S.set.raw
     ? sec.blocks.map((b, n) => b.kind === 'img' ? artHtml(b, i, n) : `<pre class="raw">${esc(b.raw || b.text)}</pre>`).join('')
-    : sec.blocks.map((b, n) => isArt(b) ? artHtml(b, i, n) : ticks(b) ? `<button class="st ${done[key(i, n)] ? 'done' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" data-at="${i}.${n}" aria-pressed="${!!done[key(i, n)]}"><i></i><span>${miss(b)}${mark(b.text)}</span></button>`
+    : sec.blocks.map((b, n) => b.kind === 'table' ? tableHtml(b, i, n) : isArt(b) ? artHtml(b, i, n) : ticks(b) ? `<button class="st ${done[key(i, n)] ? 'done' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" data-at="${i}.${n}" aria-pressed="${!!done[key(i, n)]}"><i></i><span>${miss(b)}${mark(b.text)}</span></button>`
       : `<button class="st txt ${P().here === key(i, n) ? 'here' : ''} ${b.li ? 'li' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" data-at="${i}.${n}" aria-pressed="${P().here === key(i, n)}">${b.li ? `<b>${/^\d/.test(b.li) ? esc(b.li) : '\u2022'}</b>` : ''}<span>${miss(b)}${mark(b.text)}</span></button>`).join(''); };
   const h = many ? secs().slice(pg.from, pg.to).map((s, k) => `<section data-sec="${pg.from + k}">${k || s.title !== pg.title ? `<h2>${esc(s.title)}</h2>` : ''}${one(pg.from + k)}</section>`).join('') : one(i);
   const tips = S.tips ? '' : `<div class="tips"><b>Quick tips</b><ul>${N ? "<li>Lost? Tap <b>Where am I?</b> and the guide finds your place from what's on your game's screen.</li>" : ''}<li>Tap a line to mark your place. Tap it again to clear it.</li><li>Tap the title at the top for the contents.</li><li>Tap the letters at the top right for text size, colors, or one step at a time.</li></ul><button class="btn sm" id="gotit">Got it</button></div>`;
@@ -146,16 +162,35 @@ function jump() {
   const g = G();
   if (!flows(g)) { const n = BOOK && BOOK.id === g.id ? BOOK.n : 0, out = (BOOK && BOOK.id === g.id && BOOK.outline) || [];
     return col(`<h1>Pages</h1><div class="ask"><input type="number" id="pageno" inputmode="numeric" min="1" max="${n}" aria-label="Page number, 1 to ${n}" value="${P().page || 1}"><button class="btn" id="pagego">Go to page</button></div>${n ? `<p class="note">This guide has ${n} pages.</p>` : ''}${out.length ? '<div class="list">' + out.map(o => `<button class="row" data-page="${o[1]}"><span><b style="padding-left:${o[2] * 16}px">${esc(o[0])}</b></span><em>${o[1]}</em></button>`).join('') + '</div>' : ''}`); }
-  return col(`<h1>Contents</h1><p class="note">${esc(g.game)}, ${esc(g.name)}</p><div class="list">` + pages().map((pg, no) => { let d = 0, t = 0, w = 0; for (let k = pg.from; k < pg.to; k++) { const [a, b] = tally(k); d += a; t += b; w += secs()[k].blocks.filter((b, n) => b.warn && !P().done[key(k, n)]).length; }
-    const i = pg.from, on = P().s >= i && P().s < pg.to, v = S.set.veil && !seen(i), many = pg.to - i > 1;
-    const inside = many && (on || pages().length === 1) ? secs().slice(i, pg.to).map((s, k) => k && !(S.set.veil && !seen(i + k)) ? `<button class="row in ${i + k === P().s ? 'cur' : ''}" data-s="${i + k}"><span><b>${esc(s.title)}</b></span></button>` : '').join('') : '';
-    return `<button class="row ${on && (P().s === i || !inside) ? 'cur' : ''}" data-s="${i}"><span><b>${v ? esc(pg.big || 'Section ' + (no + 1)) : esc(pg.title)}</b><small>${v ? pg.big && pg.big === pg.title ? '' : 'Name hidden to avoid spoilers' : t ? d === t ? 'All checked off' : `${d} of ${t} checked off` : on ? 'You are here' : i < (P().far || 0) ? 'Read' : ''}</small></span>${w ? `<em class="hot">${w} easy to miss</em>` : ''}</button>${inside}`; }).join('') + `</div>${S.set.veil && secs().length > 1 ? '<button class="btn plain sm" data-set="veil" data-val="false">Show all section names</button>' : ''}`);
+  if (openFor !== g.id) { openFor = g.id; open_.clear(); inq = ''; }
+  const many = secs().length > 14, hid = S.set.veil && secs().some((_, i) => !seen(i));
+  return col(`<h1>Contents</h1>${many ? `<input type="search" id="inq" placeholder="Find a chapter or place" aria-label="Find a section" value="${esc(inq)}">` : `<p class="note">${esc(g.game)}, ${esc(g.name)}</p>`}${hid ? '<div class="card tight"><span>Names ahead are hidden to avoid spoilers.</span><button class="btn plain sm" data-set="veil" data-val="false">Show names</button></div>' : ''}<div class="list" id="toc">${contents()}</div>`);
 }
+/* The contents: one row per page, with the places inside it folded away until wanted. */
+const open_ = new Set(); let openFor = '', inq = '', mapKind = '';
+const split_ = t => { const m = /^([^/]{3,40})\/(\S.*)$/.exec(t); return m ? [m[2], m[1]] : [t, '']; };
+function contents() {
+  const cur = P().s, hidden = i => S.set.veil && !seen(i), k = inq.trim().toLowerCase();
+  if (k) { const L = secs().map((s, i) => [s, i]).filter(([s, i]) => !hidden(i) && (s.title.toLowerCase().includes(k) || (s.full || '').toLowerCase().includes(k))).slice(0, 60);
+    return L.map(([s, i]) => `<button class="row ${i === cur ? 'cur' : ''}" data-s="${i}"><span><b>${esc(split_(s.title)[0])}</b><small>${esc(pageOf(i).title === s.title ? split_(s.title)[1] || pageOf(i).under || '' : pageOf(i).title)}</small></span></button>`).join('') || '<p class="note" style="padding:16px">No section has that name. Search looks through the text too.</p>'; }
+  return pages().map((pg, no) => { let d = 0, t = 0, w = 0; for (let k = pg.from; k < pg.to; k++) { const [a, b] = tally(k); d += a; t += b; w += secs()[k].blocks.filter((b, n) => b.warn && !P().done[key(k, n)]).length; }
+    const i = pg.from, on = cur >= i && cur < pg.to, v = hidden(i), [name, under] = split_(pg.title), L = v ? [] : secs().slice(i, pg.to).map((s, k) => [s, i + k]).filter(([s, k]) => k > i && !hidden(k)), show = L.length && (on !== open_.has(i) || pages().length === 1);
+    const sm = [under || pg.under, on ? 'You are here' : t ? d === t ? 'All checked off' : `${d} of ${t} checked off` : i < (P().far || 0) ? 'Read' : '', w ? `${w} easy to miss` : ''].filter(Boolean).join(', ');
+    return `<div class="row ${on && (cur === i || !show) ? 'cur' : ''}"><button data-s="${i}"><b>${v ? esc(pg.big || 'Section ' + (no + 1)) : esc(name)}</b>${sm ? `<small class="${w ? 'hot' : ''}">${esc(sm)}</small>` : ''}</button>${L.length && pages().length > 1 ? `<button class="icon fold${show ? ' up' : ''}" data-unfold="${i}" aria-expanded="${!!show}" aria-label="Places in ${esc(name)}">${svg('down')}</button>` : ''}</div>`
+      + (show ? L.map(([s, k]) => `<button class="row in ${k === cur ? 'cur' : ''}" data-s="${k}"><span><b>${esc(s.title)}</b></span></button>`).join('') : ''); }).join('');
+}
+/* Maps first. Pictures and tables each have their own list, so a table never poses as a map. */
 function maps() {
-  const g = G(); let h = '', hid = 0;
-  if (flows(g)) secs().forEach((s, i) => { const L = s.blocks.map((b, n) => [b, n]).filter(x => isArt(x[0])); if (!L.length) return; if (S.set.veil && !seen(i)) { hid += L.length; return; } h += `<h2>${esc(s.title)}</h2>` + L.map(([b, n]) => artHtml(b, i, n)).join(''); });
-  const f = S.guides.filter(x => x.game === g.game && !flows(x) && x.id !== g.id); if (f.length) h += '<div class="list">' + f.map(x => `<button class="row" data-beside="${x.id}"><span class="ico" style="flex:none">${svg('maps')}</span><span><b>${esc(x.name)}</b><small>${kindName[x.type]}</small></span></button>`).join('') + '</div>';
-  return col(`<h1>Maps and tables</h1>${h}${hid ? `<p class="note">${hid} more in sections you haven't reached yet.</p>` : ''}${h || hid ? '' : `<p class="note">This guide has no maps. You can add a map picture or PDF for ${esc(g.game)}, and it will show up here.</p><button class="btn soft" data-addto="${esc(g.game)}">Add a map</button>`}`);
+  const g = G(), A = { map: [], pic: [], table: [] }; let hid = 0;
+  if (flows(g)) secs().forEach((s, i) => s.blocks.forEach((b, n) => { const k = sort(b); if (!k) return; if (S.set.veil && !seen(i)) { hid += k === 'map'; return; } A[k].push([b, i, n]); }));
+  const own = S.guides.filter(x => x.game === g.game && !flows(x) && x.id !== g.id), kinds = [['map', 'Maps', A.map.length + own.length], ['pic', 'Pictures', A.pic.length], ['table', 'Tables', A.table.length]].filter(x => x[2] || x[0] === 'map'), k = kinds.some(x => x[0] === mapKind) ? mapKind : 'map';
+  const pg = flows(g) ? pageOf(P().s) : null, here = x => pg && x[1] >= pg.from && x[1] < pg.to, L = A[k];
+  const item = ([b, i, n]) => k === 'table' ? `<button class="row" data-goto="${i}.${n}"><span><b>${esc(split_(secs()[i].title)[0])}</b><small>${esc((b.rows ? b.rows[0].filter(Boolean).join(', ') : (b.text.split('\n').find(l => /[A-Za-z]{3}/.test(l)) || 'Table').replace(/[|+=_~*#-]{2,}|\|/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 80))}</small></span>${svg('go')}</button>` : `<div class="thumb">${artHtml(b, i, n, true)}<button class="cap" data-goto="${i}.${n}" aria-label="Go to ${esc(secs()[i].title)}"><span>${b.kind === 'img' && b.text && b.text.length < 60 ? `${esc(b.text)}<small>${esc(split_(secs()[i].title)[0])}</small>` : esc(split_(secs()[i].title)[0])}</span>${svg('go')}</button></div>`;
+  const wrap = L => L.length ? k === 'table' ? `<div class="list">${L.map(item).join('')}</div>` : `<div class="thumbs">${L.map(item).join('')}</div>` : '', a = L.filter(here), z = L.filter(x => !here(x));
+  const mine = k === 'map' && own.length ? '<div class="list">' + own.map(x => `<button class="row" data-beside="${x.id}"><span class="ico" style="flex:none">${svg('maps')}</span><span><b>${esc(x.name)}</b><small>${kindName[x.type]}, added by you</small></span>${svg('go')}</button>`).join('') + '</div>' : '';
+  const none = !L.length && !mine;
+  return col(`<h1>Maps</h1>${kinds.length > 1 ? `<div class="seg">${kinds.map(([v, t, n]) => `<button data-kind="${v}" aria-pressed="${v === k}">${t} ${n}</button>`).join('')}</div>` : ''}${mine}${a.length ? `<h2>In ${esc(split_(pg.title)[0])}, where you are</h2>${wrap(a)}` : ''}${z.length ? `${a.length ? '<h2>Rest of the guide</h2>' : ''}${wrap(z)}` : ''}${hid && k === 'map' ? `<p class="note">${hid} more in parts you haven't reached yet.</p>` : ''}
+    ${k === 'map' ? `${none && !hid ? `<p class="note">This guide has no maps of its own. Add a map picture or PDF for ${esc(g.game)} and it will open right beside the guide.</p>` : ''}<div class="chips">${N ? `<button class="btn ${none ? '' : 'soft'}" id="findmaps">${svg('web')}Find maps at VGMaps</button>` : ''}<button class="btn soft" data-addto="${esc(g.game)}">Add your own</button></div>` : ''}`);
 }
 function find() { const ai = info.ai && flows(G()); return col(`<h1>Search</h1><div class="ask"><input type="search" id="q" placeholder="${ai ? 'Search, or ask a question' : 'Item, boss or place'}" aria-label="Search this guide" value="${esc(q)}">${ai ? '<button class="btn" id="ask">Ask</button>' : ''}</div><div id="answer">${answerHtml()}</div><div id="hits">${hits()}</div>`); }
 let pdfHits = 0;
@@ -430,15 +465,15 @@ const duo = () => { const r = $('#deck'); return r.clientWidth >= 840 && r.clien
 function shape() {
   const r = $('#deck'), d = duo(), c = document.body.classList, on = d && !!V && !V.main && !$('#view').classList.contains('full');
 c.toggle('duo', on); $('#zw').hidden = !d || !!(V && V.main);
-  $$('#body .art').forEach(a => { const u = on && view === 'guide' && V.g === G() && a.dataset.art === V.k; a.classList.toggle('up', u); a.lastElementChild.innerHTML = svg('zoom') + (u ? 'Open beside the text' : 'Tap to zoom'); });
+  $$('#body .art').forEach(a => { if (a.classList.contains('mini')) return; const u = on && view === 'guide' && V.g === G() && a.dataset.art === V.k; a.classList.toggle('up', u); a.lastElementChild.innerHTML = svg('zoom') + (u ? 'Shown beside the text' : 'Tap to zoom'); });
 }
 function dock() {                       // keep the current section's map in the docked pane
   if (V && V.main) { shape(); return; }
   if (!duo()) { if (V && V.auto) hideV(); shape(); return; }
   const g = G(); if (view !== 'guide' && !(V && !V.auto)) { if (V && V.auto && !INSIDE.includes(view)) hideV(); shape(); return; }
-  if (!S.set.dock || V && !V.auto && (V.g !== g || V.pages) || !flows(g)) { shape(); return; }
+  if (!S.set.dock || S.set.step && !secs()[P().s].blocks.some(isMap) || V && !V.auto && (V.g !== g || V.pages) || !flows(g)) { shape(); return; }
   // The nearest map on this page: in this part, else the last one passed, else the next one. So the text doesn't jump about while you scroll.
-  const pg = pageOf(P().s), has = k => secs()[k].blocks.findIndex(isArt); let s = -1; for (let k = P().s; k >= pg.from && s < 0; k--) if (has(k) >= 0) s = k; for (let k = P().s + 1; k < pg.to && s < 0; k++) if (has(k) >= 0) s = k;
+  const pg = pageOf(P().s), has = k => secs()[k].blocks.findIndex(isMap); let s = -1; for (let k = P().s; k >= pg.from && s < 0; k--) if (has(k) >= 0) s = k; for (let k = P().s + 1; k < pg.to && s < 0; k++) if (has(k) >= 0) s = k;
   const at = V && V.g === g ? +V.k.split('.')[0] : -1; if (at >= pg.from && at < pg.to && (!V.auto || at === s)) { shape(); return; }
   if (s < 0) { if (V) hideV(); shape(); } else openArt(s, has(s), true);
 }
@@ -586,6 +621,7 @@ function jumpTo(o, auto) {
 $('#where2').onclick = whereAmI;
 
 /* ---------- events ---------- */
+const LINES = '#body .st,#body .art,#body .tb tr,#body .tb .rec,#body .pager .btn:last-child';
 const typing = on => { if (N) N.typing(on); };
 function visit(v) { keep(); typing(false); menu(false); if (V && !V.main && !(duo() && INSIDE.includes(v))) hideV(); if (v !== 'find') pdfHits++; if (v === 'add' && !want && now && !S.guides.some(g => Parse.sameGame(now.name, g.game))) return goAdd(now.name); view = v; hl = ''; edit = ''; draw(); }
 $('#rail').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('pad' in b.dataset) { S.set.pad = !S.set.pad; push(); rail(); save(); toast(S.set.pad ? 'Your buttons control the game.' : 'Your buttons control the guide.'); return; } if (b.dataset.v === 'add') { want = ''; lib = null; } visit(b.dataset.v); };
@@ -597,7 +633,7 @@ function setting(d) {
   redraw(); push(); save();
 }
 // Swipe sideways to change section.
-{ let x = 0, y = 0; const b = $('#body'); b.addEventListener('touchstart', e => { x = e.touches.length === 1 ? e.touches[0].clientX : 0; y = e.touches[0].clientY; }, { passive: true }); b.addEventListener('touchend', e => { if (!x || view !== 'guide' || !flows(G()) || e.target.closest('.raw')) return; const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; if (Math.abs(dx) > 90 && Math.abs(dx) > 2.5 * Math.abs(dy)) act(dx < 0 ? 'next' : 'prev'); }, { passive: true }); }
+{ let x = 0, y = 0; const b = $('#body'); b.addEventListener('touchstart', e => { x = e.touches.length === 1 ? e.touches[0].clientX : 0; y = e.touches[0].clientY; }, { passive: true }); b.addEventListener('touchend', e => { if (!x || view !== 'guide' || !flows(G()) || e.target.closest('.raw,.art.wide,.tb')) return; const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; if (Math.abs(dx) > 90 && Math.abs(dx) > 2.5 * Math.abs(dy)) act(dx < 0 ? 'next' : 'prev'); }, { passive: true }); }
 for (const k of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(k, () => touched = Date.now(), { passive: true, capture: true });
 let top_ = 0; $('#body').addEventListener('scroll', () => { const y = $('#body').scrollTop; if (Math.abs(y - top_) > 24) { $('#where2').classList.toggle('mini', y > top_ && y > 60); top_ = y; } }, { passive: true });     // out of the way while reading on
 let sc; $('#body').addEventListener('scroll', () => { if (view === 'guide' && flows(G())) { P().y = $('#body').scrollTop; follow_(); clearTimeout(sc); sc = setTimeout(save, 400); } }, { passive: true });
@@ -620,6 +656,10 @@ $('#body').addEventListener('click', async e => {
   else if ('next' in d) { hl = ''; go(P().s + 1); }
   else if (d.art) { const [s, n] = d.art.split('.').map(Number); openArt(s, n); }
   else if (d.s) go(+d.s);
+  else if (d.unfold) { const k = +d.unfold; open_.has(k) ? open_.delete(k) : open_.add(k); redraw(); }
+  else if (d.kind) { mapKind = d.kind; draw(); }
+  else if (d.goto) { const [s, n] = d.goto.split('.').map(Number); S.set.step = false; S.set.raw = false; hl = ''; go(s); const t = $(`#body [data-at="${s}.${n}"],#body [data-art="${s}.${n}"]`); if (t) { t.scrollIntoView({ block: 'start' }); $('#body').scrollTop -= 8; settled = $('#body').scrollTop; } }
+  else if (b.id === 'findmaps') N.openBrowser(SOURCES[4][1](''), G().game);
   else if (d.page) { P().page = +d.page; view = 'guide'; typing(false); draw(); }
   else if (b.id === 'pagego') { const n = +$('#pageno').value; if (n >= 1) { P().page = Math.floor(n); view = 'guide'; typing(false); draw(); } }
   else if (d.hit) { const [s, n] = d.hit.split('.').map(Number); hl = q.trim(); S.set.step = false; S.set.raw = false; typing(false); go(s); const t = $(`#body [data-at="${s}.${n}"],#body [data-art="${s}.${n}"]`); if (t) { t.scrollIntoView({ block: 'center' }); settled = $('#body').scrollTop; t.focus({ preventScroll: true }); } }
@@ -656,7 +696,7 @@ $('#body').addEventListener('click', async e => {
   else if (b.id === 'raoff') { N.ra('', ''); info.raUser = ''; link.ra = ''; redraw(); }
   else if (b.id === 'addp') { const t = $('#paste').value; if (t.trim()) { typing(false); add([new File([t], (want.trim() || 'Pasted guide') + '.txt', { type: 'text/plain' })]); } else toast('Paste some text first.'); }
 });
-let qt; $('#body').addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; clearTimeout(qt); qt = setTimeout(() => { if ($('#hits')) $('#hits').innerHTML = hits(); }, 120); } if (e.target.id === 'gname') { want = e.target.value; wantOn = ''; } if (/^(gname|play)$/.test(e.target.id)) { const h = N ? sugHtml(e.target.value) : ''; $('#sug').innerHTML = h && `<div class="list">${h}</div>`; } if (e.target.id === 'artq') { artQ = e.target.value; $('#arts').innerHTML = arts(Covers.find(artQ, artOn(gameOpen), 12)); } });
+let qt; $('#body').addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; clearTimeout(qt); qt = setTimeout(() => { if ($('#hits')) $('#hits').innerHTML = hits(); }, 120); } if (e.target.id === 'gname') { want = e.target.value; wantOn = ''; } if (/^(gname|play)$/.test(e.target.id)) { const h = N ? sugHtml(e.target.value) : ''; $('#sug').innerHTML = h && `<div class="list">${h}</div>`; } if (e.target.id === 'inq') { inq = e.target.value; $('#toc').innerHTML = contents(); } if (e.target.id === 'artq') { artQ = e.target.value; $('#arts').innerHTML = arts(Covers.find(artQ, artOn(gameOpen), 12)); } });
 $('#body').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'playform') goAdd($('#play').value.trim()); else if (N) libFind(); });
 $('#body').addEventListener('change', e => { if (e.target.id === 'file' && e.target.files.length) { const f = [...e.target.files]; e.target.value = ''; add(f); }
   if (e.target.id === 'coverfile' && e.target.files[0]) setCover(e.target.dataset.game, e.target.files[0]); });
@@ -676,8 +716,8 @@ function act(a) {
   if (a === 'mode') setting({ set: 'step', val: String(!S.set.step) });
   else if (a === 'prev') { if (P().s) go(P().s - 1); } else if (a === 'next') { if (P().s < secs().length - 1) go(P().s + 1); }
   else if (S.set.step) { const b = a === 'ok' || a === 'down' ? $('#step [data-did],#step [data-next]') : a === 'up' ? $('#step [data-back]') : null; if (b && !b.hidden) b.click(); }
-  else { const L = [...$$('#body .st,#body .art,#body .pager .btn:last-child')]; if (!L.length) return true; if (a === 'ok') { const t = L[focus]; if (t) { const step = t.dataset.at; t.click(); if (step) focus = Math.min(L.length - 1, focus + 1); } } else focus = Math.max(0, Math.min(L.length - 1, focus + (a === 'up' ? -1 : 1)));
-    const M = $$('#body .st,#body .art,#body .pager .btn:last-child'); M.forEach(x => x.classList.remove('on')); if (view === 'guide' && M[focus]) { M[focus].classList.add('on'); M[focus].scrollIntoView({ block: 'center' }); const at = M[focus].dataset.at || M[focus].dataset.art; if (at && P().s !== +at.split('.')[0]) { P().s = +at.split('.')[0]; seen(P().s); count(G()); headline(); } settled = $('#body').scrollTop; } }
+  else { const L = [...$$(LINES)]; if (!L.length) return true; if (a === 'ok') { const t = L[focus]; if (t) { const step = t.dataset.at; t.click(); if (step) focus = Math.min(L.length - 1, focus + 1); } } else focus = Math.max(0, Math.min(L.length - 1, focus + (a === 'up' ? -1 : 1)));
+    const M = $$(LINES); M.forEach(x => x.classList.remove('on')); if (view === 'guide' && M[focus]) { M[focus].classList.add('on'); M[focus].scrollIntoView({ block: 'center' }); const at = M[focus].dataset.at || M[focus].dataset.art; if (at && P().s !== +at.split('.')[0]) { P().s = +at.split('.')[0]; seen(P().s); count(G()); headline(); } settled = $('#body').scrollTop; } }
   return true;
 }
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; const a = { ArrowLeft: 'prev', ArrowRight: 'next', ArrowUp: 'up', ArrowDown: 'down', Escape: 'back' }[e.key]; if (a) { e.preventDefault(); act(a); } });
@@ -693,8 +733,8 @@ const ready = (async () => {
 draw();
   db = await openDb('faqyeah'); let o = await get('state');
   if (!o && !N) { const old = await openDb('thoroughfare'); o = await get('state', old); if (o) { for (const g of o.guides) { if (g.id !== 'sample' && g.src != null) { SRC[g.id] = g.src; await put('src:' + g.id, g.src); } delete g.src; } } if (old) old.close(); }
-  if (o && o.guides && o.guides.length) S = { ...S, ...o, v: 3, set: { ...S.set, ...o.set } }; if (o && o.v < 3) S.set.look = 'night';
-  loaded = true; await load(G()); count(G());
+  if (o && o.guides && o.guides.length) { S = { ...S, ...o, v: 4, set: { ...S.set, ...o.set } }; if (o.v < 4) S.set.veil = false; } if (o && o.v < 3) S.set.look = 'night';
+  loaded = true; await load(G()); realign(G()); count(G());
   if (N) setTimeout(() => Promise.all([fetch('covers.txt').then(r => r.text()).then(Covers.load), fetch('guides.txt').then(r => r.text()).then(Guides.load)]).then(() => { if (/^(games|game|add)$/.test(view) && !typingNow()) redraw(); }).catch(() => {}), 0);
   // Home first. A guide opened in the last few hours comes straight back, because the game is probably still running.
   if (G().at && Date.now() - G().at < 6 * 3600e3 && (G().id !== 'sample' || S.tried)) view = 'guide';
@@ -704,7 +744,7 @@ draw();
   for (const x of later.splice(0)) await fromNative(...x);
   
 })();
-new ResizeObserver(() => { shape(); dock(); fit(); rail(); if (V) fitView(true); }).observe($('#deck'));
+new ResizeObserver(() => { shape(); dock(); if (view === 'guide' && $('.tb') && Math.abs(bodyW() - tableW) > 30) redraw(); fit(); rail(); if (V) fitView(true); }).observe($('#deck'));
 if (document.fonts) document.fonts.ready.then(fit);
 return { native: !!N, ready, flush: () => { keep(); return write(); }, act, fromNative, place: place_, get playing() { return G().game; }, covers(c) { Object.assign(S.covers, c); redraw(); save(); }, get covered() { return Covers.ready && Guides.ready; }, get view() { return view; }, go: visit, open };
 })();

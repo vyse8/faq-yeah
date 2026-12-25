@@ -40,12 +40,13 @@ class Library(private val host: String = "https://en.wikibooks.org") {
                 val src = Regex("src=\"([^\"]+)\"").find(m.value)?.groupValues?.get(1)?.replace("&amp;", "&"); val w = Regex("\\bwidth=\"(\\d+)\"").find(m.value)?.groupValues?.get(1)?.toInt() ?: 999
                 val url = when { src == null || w < 48 || room <= 0 || n++ > 12 -> null; src.startsWith("//") -> "https:$src"; src.startsWith("/") -> host + src; else -> src }
                 val b = url?.takeIf { it.startsWith("https://") || it.startsWith(host) }?.let { runCatching { Net.bytes(it, 3_000_000) }.getOrNull() }; val type = b?.let(Logic::imageType)
-                if (b == null || type == null) "" else { room -= b.size; "<img alt=\"\" src=\"data:image/$type;base64,${Base64.encodeToString(b, Base64.NO_WRAP)}\">" }
+                if (b == null || type == null) "" else { room -= b.size; "<img alt=\"${attr(m.value, "alt")}\" title=\"${attr(m.value, "src").substringBefore('?').substringAfterLast('/').replace(Regex("^\\d+px-|\\.\\w+$"), "").replace('_', ' ')}\" width=\"$w\" src=\"data:image/$type;base64,${Base64.encodeToString(b, Base64.NO_WRAP)}\">" }
             })
         }
         out.append("<h1>About this guidebook</h1><p>").append(esc(book.title)).append(", by Wikibooks contributors. Text is under the Creative Commons Attribution-ShareAlike 4.0 license. Pictures may have their own terms. Source: ").append(esc("$host/wiki/${book.title.replace(' ', '_')}")).append("</p>")
         return JSONObject().put("type", "html").put("title", book.title).put("url", "$host/wiki/${book.title.replace(' ', '_')}").put("name", "Guidebook, Wikibooks").put("body", out.toString())
     }
+    private fun attr(tag: String, name: String) = Regex("\\b$name=\"([^\"]*)\"").find(tag)?.groupValues?.get(1).orEmpty().replace("<", "&lt;").replace(">", "&gt;")
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     companion object { private val IMG = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE); fun answer(query: String, books: List<Book>): JSONObject = JSONObject().put("query", query).put("items", JSONArray(books.map { JSONObject().put("title", it.title).put("pages", it.pages.size) })) }
 }
