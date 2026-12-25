@@ -48,6 +48,8 @@
       let file = ''; try { file = decodeURIComponent(abs.split(/[?#]/)[0].split('/').pop().replace(/%(?![0-9a-f]{2})/gi, '')).replace(/^\d+px-/, '').replace(/\.\w+$/, '').replace(/[_+-]+/g, ' '); } catch {}      // often the only sign that a picture is a map
       keep = { src: 'faq-img:' + n, alt: e.alt || '', title: file, ...(w ? { width: w } : {}) };
     }
+    // Old guides write headings as bold text, often with a style that would be lost here.
+    if (i && !/^(B|STRONG|H\d|TH)$/.test(e.tagName) && e.childElementCount < 4 && len(e) < 80 && +getComputedStyle(e).fontWeight >= 600 && +getComputedStyle(e.parentElement).fontWeight < 600) keep['data-b'] = '1';
     [...k.attributes].forEach(a => k.removeAttribute(a.name)); for (const a in keep) k.setAttribute(a, keep[a]);
   });
   drop.forEach(k => k.remove());

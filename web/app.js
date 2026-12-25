@@ -123,7 +123,7 @@ let settled = 0;
 function headline() {
   const i = Math.min(P().s, secs().length - 1); if (!flows(G())) { $('#where span').textContent = secs()[i].title; return; }
   const pg = pageOf(i), many = pg.to - pg.from > 1, t = secs()[i].title;
-  $('#where span').textContent = many ? pg.title : t; $('#where small').textContent = many && t !== pg.title ? t : `${pageNo(i) + 1} of ${pages().length}`;
+  $('#where span').textContent = pg.title; $('#where small').textContent = many && t !== pg.title && i > pg.from ? t : `${pageNo(i) + 1} of ${pages().length}`;
 }
 /* While reading down a long page, keep track of which part of it is on screen. */
 function follow_() {
@@ -154,7 +154,7 @@ function guide() {
     ? sec.blocks.map((b, n) => b.kind === 'img' ? artHtml(b, i, n) : `<pre class="raw">${esc(b.raw || b.text)}</pre>`).join('')
     : sec.blocks.map((b, n) => b.kind === 'table' ? tableHtml(b, i, n) : isArt(b) ? artHtml(b, i, n) : ticks(b) ? `<button class="st ${done[key(i, n)] ? 'done' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" data-at="${i}.${n}" aria-pressed="${!!done[key(i, n)]}"><i></i><span>${miss(b)}${mark(b.text)}</span></button>`
       : `<button class="st txt ${P().here === key(i, n) ? 'here' : ''} ${b.li ? 'li' : ''} ${b.warn ? 'hotstep' : ''}" data-n="${n}" data-at="${i}.${n}" aria-pressed="${P().here === key(i, n)}">${b.li ? `<b>${/^\d/.test(b.li) ? esc(b.li) : '\u2022'}</b>` : ''}<span>${miss(b)}${mark(b.text)}</span></button>`).join(''); };
-  const h = many ? secs().slice(pg.from, pg.to).map((s, k) => `<section data-sec="${pg.from + k}">${k || s.title !== pg.title ? `<h2>${esc(s.title)}</h2>` : ''}${one(pg.from + k)}</section>`).join('') : one(i);
+  const h = many ? secs().slice(pg.from, pg.to).map((s, k) => `<section data-sec="${pg.from + k}">${k || (s.tail || s.title) !== pg.title ? `<h2>${esc(k ? s.title : s.tail || s.title)}</h2>` : ''}${one(pg.from + k)}</section>`).join('') : one(i);
   const tips = S.tips ? '' : `<div class="tips"><b>Quick tips</b><ul>${N ? "<li>Lost? Tap <b>Where am I?</b> and the guide finds your place from what's on your game's screen.</li>" : ''}<li>Tap a line to mark your place. Tap it again to clear it.</li><li>Tap the title at the top for the contents.</li><li>Tap the letters at the top right for text size, colors, or one step at a time.</li></ul><button class="btn sm" id="gotit">Got it</button></div>`;
   return col(tips + h + `<div class="pager">${no ? '<button class="btn plain" data-prev aria-label="Previous page">Back</button>' : ''}${end ? '<button class="btn soft" data-end>Finish guide</button>' : `<button class="btn" data-page_>Next: ${S.set.veil && !seen(nextUp.from) ? esc(nextUp.big || 'section ' + (no + 2)) : esc(nextUp.title)}</button>`}</div>`, 'read');
 }
@@ -168,15 +168,15 @@ function jump() {
 }
 /* The contents: one row per page, with the places inside it folded away until wanted. */
 const open_ = new Set(); let openFor = '', inq = '', mapKind = '';
-const split_ = t => { const m = /^([^/]{3,40})\/(\S.*)$/.exec(t); return m ? [m[2], m[1]] : [t, '']; };
+const split_ = t => { const m = G().type !== 'html' ? null : /^([^/]{3,40})\/(\S.*)$/.exec(t); return m ? [m[2], m[1]] : [t, '']; };
 function contents() {
   const cur = P().s, hidden = i => S.set.veil && !seen(i), k = inq.trim().toLowerCase();
   if (k) { const L = secs().map((s, i) => [s, i]).filter(([s, i]) => !hidden(i) && (s.title.toLowerCase().includes(k) || (s.full || '').toLowerCase().includes(k))).slice(0, 60);
     return L.map(([s, i]) => `<button class="row ${i === cur ? 'cur' : ''}" data-s="${i}"><span><b>${esc(split_(s.title)[0])}</b><small>${esc(pageOf(i).title === s.title ? split_(s.title)[1] || pageOf(i).under || '' : pageOf(i).title)}</small></span></button>`).join('') || '<p class="note" style="padding:16px">No section has that name. Search looks through the text too.</p>'; }
-  return pages().map((pg, no) => { let d = 0, t = 0, w = 0; for (let k = pg.from; k < pg.to; k++) { const [a, b] = tally(k); d += a; t += b; w += secs()[k].blocks.filter((b, n) => b.warn && !P().done[key(k, n)]).length; }
+  let group = ''; return pages().map((pg, no) => { let d = 0, t = 0, w = 0; const top = pg.under && pg.under !== group ? `<h3 class="grp">${esc(pg.under)}</h3>` : ''; group = pg.under || ''; for (let k = pg.from; k < pg.to; k++) { const [a, b] = tally(k); d += a; t += b; w += secs()[k].blocks.filter((b, n) => b.warn && !P().done[key(k, n)]).length; }
     const i = pg.from, on = cur >= i && cur < pg.to, v = hidden(i), [name, under] = split_(pg.title), L = v ? [] : secs().slice(i, pg.to).map((s, k) => [s, i + k]).filter(([s, k]) => k > i && !hidden(k)), show = L.length && (on !== open_.has(i) || pages().length === 1);
-    const sm = [under || pg.under, on ? 'You are here' : t ? d === t ? 'All checked off' : `${d} of ${t} checked off` : i < (P().far || 0) ? 'Read' : '', w ? `${w} easy to miss` : ''].filter(Boolean).join(', ');
-    return `<div class="row ${on && (cur === i || !show) ? 'cur' : ''}"><button data-s="${i}"><b>${v ? esc(pg.big || 'Section ' + (no + 1)) : esc(name)}</b>${sm ? `<small class="${w ? 'hot' : ''}">${esc(sm)}</small>` : ''}</button>${L.length && pages().length > 1 ? `<button class="icon fold${show ? ' up' : ''}" data-unfold="${i}" aria-expanded="${!!show}" aria-label="Places in ${esc(name)}">${svg('down')}</button>` : ''}</div>`
+    const sm = [under, on ? 'You are here' : t ? d === t ? 'All checked off' : `${d} of ${t} checked off` : i < (P().far || 0) ? 'Read' : '', w ? `${w} easy to miss` : ''].filter(Boolean).join(', ');
+    return top + `<div class="row ${on && (cur === i || !show) ? 'cur' : ''}"><button data-s="${i}"><b>${v ? esc(pg.big || 'Section ' + (no + 1)) : esc(name)}</b>${sm ? `<small class="${w ? 'hot' : ''}">${esc(sm)}</small>` : ''}</button>${L.length && pages().length > 1 ? `<button class="icon fold${show ? ' up' : ''}" data-unfold="${i}" aria-expanded="${!!show}" aria-label="Places in ${esc(name)}">${svg('down')}</button>` : ''}</div>`
       + (show ? L.map(([s, k]) => `<button class="row in ${k === cur ? 'cur' : ''}" data-s="${k}"><span><b>${esc(s.title)}</b></span></button>`).join('') : ''); }).join('');
 }
 /* Maps first. Pictures and tables each have their own list, so a table never poses as a map. */

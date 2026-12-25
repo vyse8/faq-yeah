@@ -1,6 +1,9 @@
-**Maps, tables and Contents, rebuilt.**
+**Tuned on real Snatcher and Xenogears guides. Maps, tables and Contents rebuilt.**
 
 ### New in 0.6.2
+- **Acts and chapters are found in far more guides.** Many older web guides mark "ACT 1" or "Junker HQ:" only with bold text, so they used to open as one long page. Now they split into acts, with each place inside.
+- **Shops and bosses stay in their chapter,** and price lists such as "Aquasol......10" become proper tables.
+- **Old web pages keep their line breaks,** so steps and answers no longer run together.
 - **Maps shows maps.** Before, it listed every table and notice in the guide. Pictures and tables now have their own lists, and what's near you in the guide comes first. Tap a name to go to that spot.
 - **Tables you can read.** Tables from web guides used to shrink to tiny text. Now they fit the screen, and big ones become a card for each row. Wide text drawings scroll sideways instead of shrinking away.
 - **Contents you can use.** Search for a chapter or place, and open any act to see what's inside. Names are no longer hidden unless you ask for it: Settings, then "Hide names of sections ahead".

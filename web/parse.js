@@ -11,7 +11,7 @@ const Parse = (() => {
     if (t.length < 12) return false;
     const c = {}; for (const ch of t) c[ch] = (c[ch] || 0) + 1;
     const [ch, n] = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
-    return '-=_*~#.+\u2500\u2550'.includes(ch) && n / t.length >= .85;
+    return '-=_*~#.+`\u2500\u2550'.includes(ch) && n / t.length >= .85;
   }
   function banner(l, least = 8) {
     const m = l.match(BANNER); if (!m) return null;
@@ -34,7 +34,7 @@ const Parse = (() => {
   const LIST = /^\s*(?:\[[ xX]?\]|\([ ]\)|[-*\u2022+]|\d{1,2}[.)])\s+(?=\S)/;
   // Headings that name a big part of the story: "Act 1", "CHAPTER IV: The Tower", "Disc Two".
   const NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
-  const BIG = new RegExp('^(?:walkthrough\\W+)?(?:(?:\\d+(?:\\.\\d+)*|[ivx]+)[.):\\]]*\\s+)?(act|chapter|part|dis[ck]|cd|episode|day|mission|scenario|book|volume|stage|world|phase|akt|acte|acto|atto|ato|chapitre|cap[i\u00ed]tulo|capitolo|kapitel|partie|parte|teil)[\\s.:#-]*(\\d{1,3}|[ivx]{1,6}|' + Object.keys(NUMS).join('|') + ')(?![\\w\u2019\'-]*\\w)(?!\\s*(?:of|to|and|&|/)\\s*\\d)', 'i');
+  const BIG = new RegExp('^(?:[^.!?]{0,60}?\\bwalkthrough\\W+)?(?:(?:\\d+(?:\\.\\d+)*|[ivx]+)[.):\\]]*\\s+)?(act|chapter|part|dis[ck]|cd|episode|day|mission|scenario|book|volume|stage|world|phase|akt|acte|acto|atto|ato|chapitre|cap[i\u00ed]tulo|capitolo|kapitel|partie|parte|teil)[\\s.:#-]*(\\d{1,3}|[ivx]{1,6}|' + Object.keys(NUMS).join('|') + ')(?![\\w\u2019\'-]*\\w)(?!\\s*(?:of|to|and|&|/)\\s*\\d)', 'i');
   const END = /^(?:the )?(?:prologue|epilogue|final (?:act|chapter|part|disc|mission|stage|world))\b/i;
   const roman = s => [...s.toLowerCase()].reduce((a, c, i, L) => { const V = { i: 1, v: 5, x: 10 }, v = V[c]; return a + (V[L[i + 1]] > v ? -v : v); }, 0);
   function big(t) { const m = BIG.exec(t.trim()); if (!m) return null; const v = m[2].toLowerCase(); return { word: m[1].toLowerCase().replace('disk', 'disc'), no: NUMS[v] || +v || roman(v), name: m[0].trim() }; }
@@ -47,6 +47,17 @@ const Parse = (() => {
   }
   const clean = t => t.replace(/\s+/g, ' ').trim();
 
+  /* Price lists such as "ITEMS: Aquasol......10    Rosesol......50" become tables, one for each kind of thing. */
+  function shop(c) {
+    const L = c.filter(l => !isRule(l)), out = []; let hit = 0, rows = [], name = ''; if (L.length < 2) return null;
+    const flush = () => { if (rows.length) { if (name) out.push({ kind: 'step', text: name }); out.push(table(rows)); } rows = []; };
+    for (const l of L) {
+      const m = /^\s*([A-Z][A-Za-z\/ -]{2,24}):\s*/.exec(l), rest = m ? l.slice(m[0].length) : l, P = [...rest.matchAll(/([A-Za-z][^\u2026]*?)\s*(?:\.{3,}|\u2026[.\u2026]*)\s*([\d,]+ ?[A-Za-z$]{0,4})(?=\s|$)/g)];
+      if (m && (P.length || !rest.trim())) { flush(); name = tidy(m[1]); }
+      if (P.length) { hit++; P.forEach(p => rows.push([clean(p[1]), p[2].trim()])); } else if (!(m && !rest.trim())) return null;
+    }
+    flush(); return hit > 1 && out.length ? out : null;
+  }
   function text(src) {
     const L = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map(l => l.trimEnd());
     const out = [{ title: 'Start', blocks: [] }];
@@ -58,10 +69,13 @@ const Parse = (() => {
       if (!cur().blocks.length && out.length > 1) {
         const c = cur(), a = big(c.title), b = big(t); if (a && b && a.word === b.word) { c.title = t; delete c.part; c.bare = true; return; }      // a bare list of the acts
         if (c.bare && !b) { c.title = t; c.lv = lv; delete c.bare; return; }
-        c.part = b && !a ? t : c.part || c.title; c.title += ': ' + t; c.lv = Math.min(c.lv, lv); return;
+        t = t.replace(/\s*:$/, ''); c.title = c.title.replace(/\s*:$/, ''); c.part = b ? t : c.part || c.title; c.title += ': ' + t; c.tail = t; c.lv = Math.min(c.lv, lv); return;
       }
       out.push({ title: t, blocks: [], lv, ...(code && !t.includes(code) ? { full: t + ' ' + code } : {}) });
     };
+    // Some guides write "Lahan Village:" straight on top of the text. Only a habit counts, not one line.
+    const label = i => /^[A-Z\d][\w '\u2019&,.()\-]{2,46}:$/.test(L[i].trim()) && !/^(?:notes?|tips?|items?|hints?|warning|strategy|example|enemies|boss(?:es)?|weapons?|treasures?|shops?|to [a-z]+.*)\s*:$/i.test(L[i].trim()) && (L[i + 1] || '').trim().length > 44 && !LIST.test(L[i + 1]);
+    const labels = L.filter((l, i) => l.trim() && !(L[i - 1] || '').trim() && label(i)).length >= 5;
     const blank = i => i < 0 || i >= L.length || !L[i].trim();
     let i = 0;
     while (i < L.length) {
@@ -85,12 +99,16 @@ const Parse = (() => {
         (under && alone && (!/[.!?]$/.test(s) || !/\.$/.test(s) && isRule(L[i - 1] || '')) || alone && !/[.!?]$/.test(s) && (NUM.test(coded ? s : l) || coded && letters(s) >= 4 && (isRule(L[i - 1] || '') || under) || s === s.toUpperCase() && letters(s) >= 4))) {
         open(s, l, under || isRule(L[i - 1] || '') || coded || NUM.test(s) ? 1 : 2); i++; continue;
       }
+      if (labels && (blank(i - 1) || big((L[i - 1] || '').trim())) && label(i)) { open(s.replace(/:$/, ''), l, 2); i++; continue; }
+      // A boss: a line of tildes or the like, a name in capitals, then its numbers.
+      if (isRule(L[i - 1] || '') && s.length < 62 && letters(s) >= 3 && s === s.toUpperCase().replace(/\(X(\d+)\)/g, '(x$1)') && !/[.:]$/.test(s) && /^\s*[A-Za-z][\w .\/]{1,24}[:=]\s*\S/.test(nx)) { open(s, l, 2); i++; continue; }
       // "Act 1" is a heading even with nothing drawn around it, but not as one line of a list of acts.
       if (blank(i - 1) && s.length < 62 && (big(s) || END.test(s)) && /^[A-Z\d]/.test(s) && !/[.,;!?]$|\.{3}| {3,}/.test(s) && (alone || big(s) && !big(nx) && !LIST.test(nx) && nx.trim().length > 50 && /^\W*(?:\d+|[IVX]+|[A-Z][a-z]+)?\s*$|^\s*[:.\u2013-]/.test(s.slice(big(s).name.length)))) { open(s, l, 1); i++; continue; }
       // gather a chunk of non-blank lines
       let j = i; const c = [];
       while (j < L.length && L[j].trim() && !banner(L[j]) && !(j > i && isRule(L[j]) && !artLine(L[j - 1] || ''))) c.push(L[j++]);
       if (!c.length) { i++; continue; }
+      const sold = shop(c); if (sold) { cur().blocks.push(...sold); i = Math.max(j, i + 1); continue; }
       const n = c.filter(artLine).length, prev = cur().blocks[cur().blocks.length - 1];
       const joins = prev && prev.kind === 'art' && prev.end >= i - 2;
       if (c.length >= 3 && n / c.length >= .5 || joins && n / c.length >= .5) {
@@ -132,19 +150,39 @@ const Parse = (() => {
     d.querySelectorAll('script,style,nav,footer,aside,form,noscript,iframe').forEach(e => e.remove());
     // Notices and link boxes that wikis put around an article. Credits to other sites stay.
     d.querySelectorAll('.noprint,.messagebox,.ambox,.metadata,.navbox,.toccolours,.toc,#toc,.mw-editsection').forEach(e => { if (!/originally written|substantial amount/i.test(e.textContent)) e.remove(); });
+    // Strips of page links: "Part 1 2 3 4 5".
+    d.querySelectorAll('p,td').forEach(e => { const A = [...e.querySelectorAll('a')]; if (A.length > 4 && e.textContent.length < 400 && A.filter(a => a.textContent.trim().length < 4).length >= A.length * .7) e.remove(); });
     d.querySelectorAll('table').forEach(e => { if (e.rows.length < 3 && e.textContent.length < 600 && /printable version of|has related information at|requests that more images|development stages/i.test(e.textContent)) e.remove(); });
     const out = [{ title: 'Start', blocks: [] }];
     const add = (kind, t, li) => { if (t.trim()) out[out.length - 1].blocks.push({ kind, text: t, li }); };
     const BLOCK = 'img,h1,h2,h3,h4,p,li,pre,table,div,section,article,ul,ol,blockquote,dl,dt,dd';
     const pic = n => { const src = n.getAttribute('src') || '', w = +n.getAttribute('width') || 0; if (/^data:image\/(png|jpe?g|gif|webp)/i.test(src)) out[out.length - 1].blocks.push({ kind: 'img', src, text: clean(n.alt || ''), ...(MAPPY.test(n.alt + ' ' + n.title) ? { map: true } : {}), ...(w ? { w } : {}), ...(/\b(logo(type)?|wordmark|box ?art|cover art)\b/i.test(n.alt + ' ' + n.title) ? { deco: true } : {}) }); };
+    // Text as runs, remembering what is bold and where lines break.
+    const BOLD = /^(B|STRONG)$/, runs = (el, bold = false) => { const on = bold || BOLD.test(el.tagName) || el.hasAttribute && el.hasAttribute('data-b'); return [...el.childNodes].flatMap(n => n.nodeType === 3 ? [{ t: n.data.replace(/\s+/g, ' '), b: on }] : n.nodeType !== 1 ? [] : n.tagName === 'BR' ? [{ br: 1 }] : runs(n, on)); };
+    const titled = (t, b) => b && letters(t) >= 3 && t.length <= 60 && !/[.!?,;]$/.test(t);
+    const names = new Set(); d.querySelectorAll('b,strong,[data-b]').forEach(e => { const t = clean(e.textContent); if (t.length <= 60 && letters(t) >= 3 && !/[.!?,;]$/.test(t)) names.add(t); });
+    /* One paragraph. Bold lines that open it are headings, as in "ACT 1: Snatch". Bold words followed by text on the same line, as in "Tip: ...", are not. */
+    function para(R, li, el) {
+      const cell = el && el.closest('td,th'), boxed = !!cell && cell.textContent.length < 1500;      // bold words in a small box are a label, not a chapter
+      const lines = [[]]; R.forEach(r => r.br ? lines.push([]) : lines[lines.length - 1].push(r));
+      const L = lines.map(l => ({ t: clean(l.map(r => r.t).join('')), b: l.some(r => r.b && r.t.trim()) && l.every(r => r.b || !r.t.trim()) }));
+      let i = 0; const empty = l => !l.t, last = () => { let k = L.length - 1; while (k >= 0 && empty(L[k])) k--; return k; };
+      let buf = []; const put = () => {
+        if (!buf.length) return; const T = buf.map(l => l.t), long = T.slice(0, -1).filter(t => t.length > 58 && t.length < 90).length;
+        if (T.length > 2 && long >= (T.length - 1) * .7 && !T.some(t => LIST.test(t))) add('step', T.join(' '), li); else T.forEach(t => { const m = !li && t.match(LIST); add('step', m ? t.slice(m[0].length) : t, m ? m[0].trim() : li); }); buf = []; };
+      const end = last(); for (; i <= end; i++) { const l = L[i]; if (empty(l)) { put(); continue; }
+        if (!li && !boxed && titled(l.t, l.b) && !buf.length && (big(l.t) || names.size > 2) && !LIST.test(l.t)) { const t = l.t.replace(/\s*:$/, ''), b = big(t); out.push({ title: t, blocks: [], lv: b ? 4.5 : 5, h: 1 }); continue; }
+        buf.push(l); }
+      put();
+    }
     (function walk(el) {
-      let loose = '';
-      const flush = () => { add('step', clean(loose)); loose = ''; };
+      let loose = [];
+      const flush = () => { para(loose, undefined, el); loose = []; };
       for (const n of el.childNodes) {
-        if (n.nodeType === 3) { loose += n.data; continue; }
+        if (n.nodeType === 3) { loose.push({ t: n.data.replace(/\s+/g, ' ') }); continue; }
         if (n.nodeType !== 1) continue;
         const k = n.tagName;
-        if (/^H[1-4]$/.test(k)) { flush(); if (clean(n.textContent)) out.push({ title: clean(n.textContent), blocks: [], lv: +k[1], h: 1 }); }
+        if (/^H[1-4]$/.test(k)) { flush(); if (clean(n.textContent) && !/^\W*(back to|return to|go to|next|previous|continue to) .{0,40}(page|chapter|index|contents|top|menu)\b/i.test(clean(n.textContent))) out.push({ title: clean(n.textContent), blocks: [], lv: +k[1], h: 1 }); }
         else if (k === 'PRE') { flush(); for (const s of text(n.textContent)) { if (s.title !== 'Start') out.push({ ...s, blocks: [] }); out[out.length - 1].blocks.push(...s.blocks); } }
         else if (k === 'TABLE') {
           flush(); const R = grid(n), wide = Math.max(0, ...R.map(r => r.length)), cells = [...n.rows].flatMap(r => [...r.cells]);
@@ -153,10 +191,10 @@ const Parse = (() => {
           else { const first = n.rows[0] && [...n.rows[0].cells], head = R.length > 1 && !!first && first.length > 1 && (first.every(c => c.tagName === 'TH') || !!n.tHead); if (R.length) out[out.length - 1].blocks.push(table(R, head)); n.querySelectorAll('img').forEach(pic); }
         }
         else if (k === 'IMG') { if (/^data:image/i.test(n.getAttribute('src') || '')) { flush(); pic(n); } }
-        else if (k === 'BR') loose += ' ';
-        else if (n.matches(BLOCK)) { flush(); n.querySelector(BLOCK) ? walk(n) : add('step', clean(n.textContent), k === 'LI' ? n.parentElement.tagName === 'OL' ? [...n.parentElement.children].indexOf(n) + 1 + '.' : '-' : undefined); }
+        else if (k === 'BR') loose.push({ br: 1 });
+        else if (n.matches(BLOCK)) { flush(); n.querySelector(BLOCK) ? walk(n) : para(runs(n), k === 'LI' ? n.parentElement.tagName === 'OL' ? [...n.parentElement.children].indexOf(n) + 1 + '.' : '-' : undefined, n); }
         else if (n.querySelector(BLOCK)) { flush(); walk(n); }
-        else loose += n.textContent;
+        else loose.push(...runs(n));
       }
       flush();
     })(d.body);
@@ -167,7 +205,7 @@ const Parse = (() => {
   function tidy(t) {
     let r = t.replace(/\s*[[({<](?=[^\])}>]*\d|[A-Z]{3,6}[\])}>])[A-Z0-9_.\-]{2,9}[\])}>]\s*$/, '').replace(/[\s:;,-]+$/, '').trim(); if (letters(r) < 3) return t;
     if (r === r.toUpperCase() && (letters(r) >= 4 || /^(ACT|DAY)\b/.test(r))) r = r.split(' ').map((w, i, all) => { const c = w.replace(/[^A-Za-z0-9]/g, ''); return KEEP.test(c) && c.length < 5 ? w : SMALL.test(c) && all.slice(0, i).some(x => /[A-Z]{2}/.test(x)) ? w.toLowerCase() : w.toLowerCase().replace(/(^|[^a-z\u00e0-\u00ff'\u2019])([a-z\u00e0-\u00ff])/g, (m, a, b) => a + b.toUpperCase()); }).join(' ');
-    return r;
+    return r.replace(/^(ACT|CHAPTER|PART|DIS[CK]|EPISODE|DAY|MISSION)(?= )/, w => w[0] + w.slice(1).toLowerCase());
   }
   function finish(out) {
     // A heading with nothing under it but smaller headings gives its name and rank to the first of those.
@@ -190,7 +228,7 @@ const Parse = (() => {
         i = j;
       }
       const t = tidy(s.title); if (t !== s.title) { s.full = s.full || s.title; s.title = t; }
-      if (s.part) s.part = tidy(s.part); delete s.bare;
+      if (s.part) s.part = tidy(s.part); if (s.tail) s.tail = tidy(s.tail); delete s.bare;
     });
     return r.length ? r : [{ title: 'Start', blocks: [{ kind: 'step', text: 'This file has no readable text.' }] }];
   }
@@ -199,6 +237,10 @@ const Parse = (() => {
   const BACK = /\b(contents|version|history|credits?|legal|copyright|disclaimer|faqs?|questions|thanks|contact|appendi\w+|items?|weapons?|armou?r|equipment|bestiary|enem(?:y|ies)|shops?|secrets?|side ?-?quests?|cheats?|codes?|characters?|lists?|passwords?|trivia|glossary|tips)\b/i;
   function pages(L) {
     const n = L.length, size = L.map(s => s.blocks.reduce((a, b) => a + (b.text || '').length, 0)), lv = L.map(s => s.lv || 1), nm = L.map(s => big(s.part || '') || big(s.full || '') || big(s.title));
+    // Numbered chapters outrank the shops and bosses between them, and roman numerals outrank both.
+    const own = s => s.tail || s.title, dig = L.map(s => !s.h && /^\d{1,3}[.)]?\s/.test(own(s))), rom = L.map(s => !s.h && /^[IVX]+[.)]\s/.test(s.part || s.title));
+    if (dig.filter(Boolean).length > 4) { let on = false; L.forEach((s, i) => { if (dig[i]) on = true; else if (on && !rom[i] && !nm[i] && !BACK.test(s.title.replace(/.*\bshops?\b.*/i, ''))) lv[i] = Math.max(lv[i], 1.6); else if (!dig[i]) on = false; }); }
+    if (rom.filter(Boolean).length > 2) L.forEach((s, i) => { if (rom[i]) lv[i] = .5; });
     const by = {}; nm.forEach((b, i) => { if (b) (by[b.word] = by[b.word] || []).push(i); });
     const kinds = Object.keys(by).map(w => {
       let I = by[w]; const to = k => k + 1 < I.length ? I[k + 1] : n;
@@ -211,15 +253,17 @@ const Parse = (() => {
       for (let i = 0; i < n; i++) {
         if (major.has(i)) { open = i; continue; }
         if (END.test(L[i].title)) { major.set(i, top); open = i; continue; }
-        if (i > end && !back && lv[i] <= 1.01 && BACK.test(L[i].title)) back = true;
+        if (i > end && !back && lv[i] <= 1.01 && (BACK.test(L[i].title) || rom[i])) back = true;
         if (open >= 0 && (back && lv[i] <= 1.01 || L[i].h && lv[i] < (L[open].lv || 1))) lv[i] = top;
       }
       major.forEach((v, i) => lv[i] = v);
     }
-    const out = [], add = (from, to, under) => { const s = L[from], name = major.has(from) && nm[from]; out.push({ from, to, title: (to > from + 1 && s.part || s.title).replace(/^walkthrough\W+(?=\w)/i, ''), big: name ? tidy(name.name).replace(/^walkthrough\W+(?=\w)/i, '') : '', under }); };
+    const out = [], add = (from, to, under, inner) => { const s = L[from], name = major.has(from) && nm[from], whole = to > from + 1; out.push({ from, to, title: (whole && s.part && !(inner && s.tail) ? s.part : inner && s.tail || s.title).replace(/^[^.!?]{0,60}?\bwalkthrough\W+(?=\w)/i, '').replace(name && !inner ? /^[IVX]+[.)]\s+(?=\w{3})|\s+walkthrough$/gi : /^$/, ''), big: name ? tidy(name.name).replace(/^.{0,60}?\bwalkthrough\W+(?=\w)/i, '') : '', under }); };
     const walk = (a, b, under) => { for (let i = a; i < b;) {
       let j = i + 1, t = size[i]; while (j < b && lv[j] > lv[i]) t += size[j++];
-      if (t <= (major.has(i) ? 12e4 : 2e4)) add(i, j, under); else { add(i, i + 1, under); walk(i + 1, j, major.has(i) ? L[i].part || L[i].title : under); }
+      if (t <= (major.has(i) ? 12e4 : 2e4)) add(i, j, under); else { const top = major.has(i) ? (L[i].part || L[i].title).replace(/^[IVX]+[.)]\s+/, '').replace(/\s+walkthrough$/i, '') : under; let k = i + 1;
+        if (L[i].tail) { while (k < j && lv[k] >= 1.6) k++; }      // "Disc One" with "1. Lahan" right under it: that is Lahan's page
+        add(i, k, L[i].tail ? top : under, !!L[i].tail); walk(k, j, top); }
       i = j;
     } };
     walk(0, n, '');
@@ -264,7 +308,7 @@ const Parse = (() => {
       .filter(d => d.v > 0).sort((a, b) => b.v - a.v).slice(0, max);
   }
   // Guides the app builds itself (spreadsheets, translations) are stored as sections already.
-  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), ...(+s.lv ? { lv: +s.lv } : {}), ...(s.h ? { h: 1 } : {}), ...(typeof s.part === 'string' ? { part: s.part } : {}), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && (b.kind !== 'table' || Array.isArray(b.rows) && b.rows.every(Array.isArray)) && /^(step|art|img|table)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => b.kind === 'table' ? table(b.rows.map(r => r.map(c => String(c ?? ''))), !!b.head) : ({ kind: b.kind, text: b.text, src: b.src, ...(b.map ? { map: true } : {}), ...(+b.w ? { w: +b.w } : {}), ...(b.deco ? { deco: true } : {}), li: typeof b.li === 'string' ? b.li.slice(0, 4) : undefined })) }))); }
+  function json(src) { return finish(JSON.parse(src).map(s => ({ title: String(s.title || 'Start'), ...(+s.lv ? { lv: +s.lv } : {}), ...(s.h ? { h: 1 } : {}), ...(typeof s.part === 'string' ? { part: s.part } : {}), ...(typeof s.tail === 'string' ? { tail: s.tail } : {}), blocks: (s.blocks || []).filter(b => b && typeof b.text === 'string' && (b.kind !== 'table' || Array.isArray(b.rows) && b.rows.every(Array.isArray)) && /^(step|art|img|table)$/.test(b.kind) && (b.kind !== 'img' || /^data:image\/(png|jpe?g|gif|webp)/i.test(b.src || ''))).map(b => b.kind === 'table' ? table(b.rows.map(r => r.map(c => String(c ?? ''))), !!b.head) : ({ kind: b.kind, text: b.text, src: b.src, ...(b.map ? { map: true } : {}), ...(+b.w ? { w: +b.w } : {}), ...(b.deco ? { deco: true } : {}), li: typeof b.li === 'string' ? b.li.slice(0, 4) : undefined })) }))); }
   // A spreadsheet becomes one section per sheet, each holding its table. Takes the unzipped files as text.
   function xlsx(files) {
     const xml = s => new DOMParser().parseFromString(s, 'application/xml'), all = (d, t) => [...d.getElementsByTagNameNS('*', t)];
